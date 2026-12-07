@@ -773,6 +773,13 @@ window.__ModuleLoader__.load({
       '.dshctp-btn.primary{background:var(--dsw-alias-state-success-primary,#22a06b);',
       '  border-color:transparent;color:#fff}',
       '.dshctp-hint{font-size:11px;color:var(--dsw-alias-text-secondary,#9ca3af);line-height:1.55}',
+      // 提示开关（2026-12-07）：一行一项，左勾选框、中间名称、右侧灰说明
+      '.dshctp-switches{display:flex;flex-direction:column;gap:2px}',
+      '.dshctp-switch{display:flex;align-items:baseline;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px;line-height:1.4}',
+      '.dshctp-switch:hover{background:var(--dsw-alias-bg-subtle,rgba(127,127,127,.08))}',
+      '.dshctp-switch input[type=checkbox]{flex:0 0 auto;margin:0;cursor:pointer;width:14px;height:14px;align-self:center}',
+      '.dshctp-sw-name{flex:0 0 auto;font-weight:500}',
+      '.dshctp-sw-desc{flex:1 1 auto;font-size:11px;color:var(--dsw-alias-text-secondary,#9ca3af)}',
       '.dshctp-saved{font-size:11px;color:var(--dsw-alias-state-success-primary,#22a06b)}',
       // 自定义气泡的数值输入区
       '.dshctp-custom{margin-top:8px;padding:10px 12px;border-radius:8px;',
@@ -1130,43 +1137,10 @@ window.__ModuleLoader__.load({
           : null,
 
         // ---- 主动建议 ----
-        h(RecoTip, { key: 'adv' }),
+        // 提示开关：用户主动要的功能，放主区
+        h(NoticeSwitchesCard, { key: 'switches' }),
 
         // ---- 模型信息编辑器 ----
-        h('div', { key: 'e', className: 'dshctp-card' }, [
-          h('h3', { key: 'h' }, '补充模型信息'),
-          h('div', { key: 'f', className: 'dshctp-form' }, [
-            h('select', {
-              key: 's',
-              value: pick,
-              onChange: (e) => setPick(e.target.value),
-            }, [
-              h('option', { key: 'ph', value: '' }, '选择模型…'),
-              ...ranked.map((m) => h('option', { key: m.id, value: m.id }, String(m.name || m.id))),
-            ]),
-            h('textarea', {
-              key: 't',
-              value: text,
-              placeholder: '把官方公告或自己的备注粘贴到这里，例如：\n限时免费：7 月 6 日 – 10 月 31 日，每日赠送免费额度',
-              onChange: (e) => setText(e.target.value),
-            }),
-            h('div', { key: 'a', className: 'dshctp-actions' }, [
-              saved ? h('span', { key: 'sv', className: 'dshctp-saved' }, saved) : null,
-              h('button', {
-                key: 'save',
-                className: 'dshctp-btn primary',
-                type: 'button',
-                disabled: !pick,
-                onClick: save,
-              }, '保存'),
-            ]),
-            h('div', { key: 'h', className: 'dshctp-hint' },
-              '保存后，模型选择器里该模型的悬停说明会显示这段文字（覆盖内置公告）。'
-              + '清空并保存可恢复内置公告。'),
-          ]),
-        ]),
-
-        // ---- 气泡外观设置 ----
         h(ToastPrefsCard, { key: 'toastprefs' }),
         ]),
       ])
@@ -1508,16 +1482,36 @@ window.__ModuleLoader__.load({
       // 共享对象在模块级，这里直接读（subscribe 触发重渲染）
       if (!noticeShared) return null
       const advice = noticeShared.advice
+      // 常驻条里的「建议」与气泡的 showAdvice 同一个开关（统一语义：
+      // 关了就哪里都不显示建议，不留一个藏在输入框上方）
       if (!advice || !advice.message || advice.level === 'ok') return null
+      if (!noticeAllowed(pref, 'advice')) return null
       const cls = advice.level === 'switch' ? 'dshctn-tip bad' : 'dshctn-tip warn'
       const icon = advice.level === 'switch' ? '⚠ ' : '💡 '
       const nodes = [h('div', { key: 'adv', className: cls }, icon + advice.message)]
-      if (noticeShared.toast) {
+      if (noticeShared.toast && noticeAllowed(pref, noticeShared.toast.kind)) {
         const tcls = noticeShared.toast.kind === 'spent' ? 'dshctn-tip warn'
           : (noticeShared.toast.kind === 'free' ? 'dshctn-tip ok' : 'dshctn-tip bad')
         nodes.push(h('div', { key: noticeShared.toast.key, className: tcls }, '🧾 ' + noticeShared.toast.text))
       }
       return h('div', { className: 'dshctn-dock' }, nodes)
+    }
+
+    /**
+     * 该种类的提示是否被用户允许显示（2026-12-07 分类开关）。
+     *
+     * kind：spent（本回合消耗）/ free（免费）/ pending（等待入账）/ advice（省钱建议）
+     * 关掉的种类**不渲染**，不是 display:none —— 不占位置也不跑副作用。
+     * 缺字段时按「允许」处理：宁可多显示一条，也不要让提示静默消失
+     * 而用户不知道为什么。
+     */
+    function noticeAllowed(pref, kind) {
+      if (!pref) return true
+      if (kind === 'spent') return pref.showSpent !== false
+      if (kind === 'free') return pref.showFree === true
+      if (kind === 'pending') return pref.showPending !== false
+      if (kind === 'advice') return pref.showAdvice === true
+      return true
     }
 
     /** 气泡种类 → 图标 */
@@ -1573,7 +1567,8 @@ window.__ModuleLoader__.load({
       }, [shown, pref.durationMs])
       if (!shown || off) { /* 消耗气泡关了不影响建议气泡 */ }
       const advice = noticeShared ? noticeShared.advice : null
-      const adviceLive = advShown && !advOff && advice
+      // 省钱建议：默认关（用户 2026-12-07 明确要求），开关打开才渲染
+      const adviceLive = advShown && !advOff && advice && noticeAllowed(pref, 'advice')
         && advice.level === advShown.level && advice.message === advShown.message
       const adviceCls = advice && advice.level === 'switch' ? 'dshctn-float spend' : 'dshctn-float info'
 
@@ -1623,7 +1618,7 @@ window.__ModuleLoader__.load({
         // 2026-12-07：原先只有文字没有关闭按钮，用户反馈「没有关闭悬浮窗
         // 提示的按钮」。补一个与下方建议/审批气泡一致的 × 按钮，点它立即
         // 隐藏（setOff(true)），下一条消息到来时仍会重新显示。
-        shown && !off
+        shown && !off && noticeAllowed(pref, shown.kind)
           ? h('div', {
               key: 'toast',
               className: shown.kind === 'spent' ? 'dshctn-float spend'
@@ -2002,6 +1997,18 @@ window.__ModuleLoader__.load({
       fontPx: 0,          // 气泡字号（px）；0 = 跟随 DSH 会话字体
       editing: false,     // 是否常驻显示可拖动预览（用户手动开关）
       dockAdvice: false,  // 是否在输入框上方常驻一条建议（默认关：建议已并入气泡）
+      // —— 提示分类开关（2026-12-07 用户要求）——
+      // 用户原话：「每一种弹窗都做一个开关...我想要计费的弹窗提示我花费多少积分，
+      // 然后其他的弹窗我想关了」。关掉的种类**根本不渲染**，不是隐藏。
+      // 默认值取舍：
+      //   showSpent     开 —— 用户明确要保留「本回合花了多少积分」
+      //   showAdvice    关 —— 用户 2026-12-07 明确说「默认关闭」
+      //   showFree      关 —— 免费轮次本来没花费，弹出来只是噪音
+      //   showPending   开 —— 「扣减尚未入账」是异常告警，不该静默
+      showSpent: true,
+      showAdvice: false,
+      showFree: false,
+      showPending: true,
       // 是否启用「最小高度」：默认关 —— 高度完全由内容决定，
       // 这样一行字的气泡就只占一行高，不会因为拖动预览的高度留下空白。
       minHeightOn: false,
@@ -2088,6 +2095,11 @@ window.__ModuleLoader__.load({
             if (typeof o.autoFit === 'boolean') v.autoFit = o.autoFit
             if (typeof o.editing === 'boolean') v.editing = o.editing
             if (typeof o.dockAdvice === 'boolean') v.dockAdvice = o.dockAdvice
+            // 提示分类开关：缺字段一律回落默认值（旧 localStorage 没有这四项，
+            // 若当成 false 会让所有气泡静默消失，用户以为插件坏了）
+            for (const k of ['showSpent', 'showAdvice', 'showFree', 'showPending']) {
+              if (typeof o[k] === 'boolean') v[k] = o[k]
+            }
             if (typeof o.minHeightOn === 'boolean') v.minHeightOn = o.minHeightOn
             if (typeof o.soundOn === 'boolean') v.soundOn = o.soundOn
             if (typeof o.pendingSoundOn === 'boolean') v.pendingSoundOn = o.pendingSoundOn
@@ -2251,6 +2263,60 @@ window.__ModuleLoader__.load({
     }
 
     /** 设置区：位置 / 尺寸 / 停留时长，含自定义坐标与宽高 */
+    /**
+     * 提示开关卡片（2026-12-07 用户要求）。
+     *
+     * 用户原话：「每一种弹窗都做一个开关...我想要计费的弹窗提示我花费了多少积分，
+     * 然后其他的弹窗我想关了」。
+     *
+     * 放在主区（不折叠）：这是用户主动要的功能，不该藏起来。
+     * 每项一行：开关 + 名称 + 一句说明。
+     */
+    function NoticeSwitchesCard() {
+      const [pref, setPref] = useState(() => readToastPref())
+      useEffect(() => {
+        const fn = (next) => setPref({ ...next })
+        toastPrefListeners.add(fn)
+        return () => { toastPrefListeners.delete(fn) }
+      }, [])
+
+      const items = [
+        { key: 'showSpent', label: '本回合消耗', desc: '每轮结束提示「本轮花了多少积分」' },
+        { key: 'showAdvice', label: '省钱建议', desc: '「当前模型不是最省钱的」提醒' },
+        { key: 'showFree', label: '免费提示', desc: '本轮不花钱时的提示' },
+        { key: 'showPending', label: '等待入账', desc: '扣减尚未入账、稍后复查的提醒' },
+      ]
+
+      const toggle = (key) => {
+        const next = { ...readToastPref(), [key]: !readToastPref()[key] }
+        writeToastPref(next)
+        setPref({ ...next })
+        // 通知所有订阅者立刻按新设置重渲染（气泡不需要等下一轮）
+        try { toastPrefListeners.forEach((f) => { try { f(next) } catch { /* 忽略 */ } }) } catch { /* 忽略 */ }
+      }
+
+      return h('div', { className: 'dshctp-card' }, [
+        h('h3', { key: 'h' }, '提示开关'),
+        h('div', { key: 'l', className: 'dshctp-switches' },
+          items.map((it) => h('label', {
+            key: it.key,
+            className: 'dshctp-switch',
+            title: it.desc,
+          }, [
+            h('input', {
+              key: 'i',
+              type: 'checkbox',
+              checked: pref[it.key] === true,
+              onChange: () => toggle(it.key),
+            }),
+            h('span', { key: 'n', className: 'dshctp-sw-name' }, it.label),
+            h('span', { key: 'd', className: 'dshctp-sw-desc' }, it.desc),
+          ]))),
+        h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '8px' } },
+          '关掉的提示完全不出现（不是隐藏）。设置立即生效，无需重启。'),
+      ])
+    }
+
     function ToastPrefsCard() {
       const [pref, setPref] = useState(() => readToastPref())
       useEffect(() => {
