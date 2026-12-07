@@ -747,10 +747,10 @@ window.__ModuleLoader__.load({
       // 模型清单里的一行：更紧凑，不要每行都像卡片
       '.dshctp-mrow.tight{grid-template-columns:1fr;gap:0;padding:6px 9px;margin-bottom:3px;',
       '  background:transparent;border:none;',
-      '  border-bottom:1px solid var(--dsw-alias-border-primary,rgba(127,127,127,.1))}',
+      '  border-bottom:1px solid var(--dsw-alias-border-primary,#2b323d)}',
       '.dshctp-group{margin-bottom:14px}',
       '.dshctp-grouphd{display:flex;align-items:center;gap:6px;margin-bottom:6px;',
-      '  padding-bottom:4px;border-bottom:1px solid var(--dsw-alias-border-primary,rgba(127,127,127,.18))}',
+      '  padding-bottom:4px;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47)}',
       '.dshctp-dot2{width:8px;height:8px;border-radius:50%;flex:none}',
       '.dshctp-mname{font-weight:700;word-break:break-all}',
       '.dshctp-mmeta{font-size:11px;color:var(--dsw-alias-text-secondary,#9ca3af);margin-top:2px}',
@@ -867,7 +867,7 @@ window.__ModuleLoader__.load({
       '  border-left-width:4px;',          /* 左侧色条：最强的视觉区分 */
       '  color:var(--dsw-alias-text-primary,#f5f5f5);',
       '  background:var(--dsw-alias-bg-layer-2,#1f2430);',
-      '  border-color:var(--dsw-alias-border-primary,rgba(127,127,127,.3));',
+      '  border-color:var(--dsw-alias-border-strong,#4a5464);',
       '  animation:dshctn-in .18s ease-out}',
       '@keyframes dshctn-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}',
       // 花积分：琥珀警告色（文字也提亮，不只是边框）
