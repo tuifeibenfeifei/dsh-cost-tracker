@@ -7,7 +7,7 @@
  *   - 3 个账号 credits=undefined（。、702****4、帆山）→ 被逐账号法跳过
  *   - turn336 与 turn718 同一笔 14.53 各记一次（refresh 推进基准导致）
  */
-import { CreditTracker, MAX_TURN_SPEND } from '../lib/credits.js'
+import { CreditTracker, MAX_TURN_SPEND, checkIntegrity as checkIntegrityOf } from '../lib/credits.js'
 
 let pass = 0, fail = 0
 function check(name, got, want, extra) {
@@ -33,9 +33,11 @@ function snap(total, extra) {
 
 /** 造一个不完整采样（有账号 credits=null，对应线上 undefined） */
 function snapIncomplete(total) {
+  // 真实形态：总量里少了一个账号的余额。有效之和必须与 total 自洽，
+  // 否则会被 total-below-sum 判为「数据矛盾」而非「集合变化」。
   return {
     total,
-    balances: { a1: 1000, a2: null }, // a2 拿不到余额
+    balances: { a1: total, a2: null }, // a2 拿不到余额，不算进 total
     at: Date.now(),
     signedIn: true,
     expiresAtMs: Date.now() + 86400000,
@@ -55,26 +57,32 @@ async function main() {
 
   // 真实场景：完整的 8979.66 → 不完整的 8426.12（只读到部分账号）
   {
-    const t = tracker([snap(8979.66), snapIncomplete(8426.12), snap(8963.26)])
-    await t.settleTurn()                       // 建基准
-    const bad = await t.settleTurn()           // 不完整采样
-    check('不完整采样被拒', bad.reason, 'sample-incomplete')
-    check('不完整采样不记账', bad.spent, null)
-    const after = t.last.total
-    check('基准未被污染（仍是 8979.66）', after, 8979.66)
-    // 下一次完整采样应把这段消耗一并算进去
+    // 真实场景：先两账号都有值，然后其中一个查不到余额（有效集合缩小），再恢复
+    const full = (t1) => ({ total: t1, balances: { a1: t1 - 500, a2: 500 },
+      at: Date.now(), signedIn: true, expiresAtMs: Date.now() + 86400000, models: [] })
+    const lostA2 = (t1) => ({ total: t1, balances: { a1: t1, a2: null },
+      at: Date.now(), signedIn: true, expiresAtMs: Date.now() + 86400000, models: [] })
+    const t = tracker([full(8979.66), lostA2(8426.12), full(8963.26)])
+    await t.settleTurn()                       // 建基准（集合 a1|a2）
+    const bad = await t.settleTurn()           // a2 丢值 → 集合变成 a1
+    check('有效集合变化被拒', bad.reason, 'account-set-changed')
+    check('集合变化不记账', bad.spent, null)
+    check('基准未被污染（仍是 8979.66）', t.last.total, 8979.66)
+    // 集合恢复后，一次补记全部消耗
     const good = await t.settleTurn()
-    check('下次完整采样补记全部消耗', Number(good.spent.toFixed(2)), 16.4) // 8979.66-8963.26
+    check('集合恢复后补记全部消耗', Number(good.spent.toFixed(2)), 16.4) // 8979.66-8963.26
   }
 
-  console.log('\n=== 2. 账号 credits 缺失不被折算成 0 ===\n')
+  console.log('\n=== 2. 账号 credits 缺失时「有效集合」正确反映 ===\n')
   {
-    // 线上：3 个账号 credits=undefined。若折成 0，total 与明细和会不符
-    const s = snapIncomplete(8426.12)
-    const t = tracker([snap(9000), s])
-    await t.settleTurn()
-    const r = await t.settleTurn()
-    check('缺失账号导致采样被拒', r.reason, 'sample-incomplete')
+    // 线上 7 个账号恒有 3 个 undefined。判据应是「有效集合是否变化」，
+    // 不是「有没有账号缺值」——否则永远判失败、轨迹永远记不进。
+    const t = new CreditTracker({ fetchStatus: async () => ({}) })
+    const a = checkIntegrityOf({ total: 1000, balances: { a1: 1000, a2: null } })
+    check('有账号缺值但集合可用', a.ok, true)
+    check('有效账号只算有值的', a.validIds, ['a1'])
+    const b = checkIntegrityOf({ total: 900, balances: { a1: 900 } })
+    check('全都有值时集合可用', b.ok, true)
   }
 
   console.log('\n=== 3. refresh() 不推进结算基准（重复记账根因） ===\n')

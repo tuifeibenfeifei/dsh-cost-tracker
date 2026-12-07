@@ -85,7 +85,7 @@ check('建基准成功', first.reason, 'baseline-established')
 
 const second = await t.settleTurn()
 console.log('  #2 账号缺席: spent=' + second.spent + ' reason=' + second.reason)
-check('缺席采样被拒', second.reason, 'sample-incomplete')
+check('缺席采样被拒（集合变化）', second.reason, 'account-set-changed')
 check('缺席采样不记账', second.spent, null)
 check('基准未被污染（仍 600）', t.last.total, 600)
 
