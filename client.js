@@ -781,6 +781,33 @@ window.__ModuleLoader__.load({
       '.dshctp-sw-name{flex:0 0 auto;font-weight:500}',
       '.dshctp-sw-desc{flex:1 1 auto;font-size:11px;color:var(--dsw-alias-text-secondary,#9ca3af)}',
       '.dshctp-saved{font-size:11px;color:var(--dsw-alias-state-success-primary,#22a06b)}',
+      // ===== 2026-12-07 面板重排：建立视觉主体 =====
+      '.dshctp-hero{padding:18px 16px 14px;border-radius:12px;',
+      '  background:linear-gradient(180deg,rgba(34,160,107,.10),rgba(34,160,107,.02));',
+      '  border:1px solid var(--dsw-alias-state-success-primary,rgba(34,160,107,.35))}',
+      '.dshctp-hero-label{font-size:11px;font-weight:700;letter-spacing:.08em;',
+      '  color:var(--dsw-alias-text-secondary,#9ca3af);text-transform:uppercase}',
+      '.dshctp-hero-num{font-size:32px;font-weight:800;line-height:1.15;margin:6px 0 2px;',
+      '  font-variant-numeric:tabular-nums;letter-spacing:-.02em}',
+      '.dshctp-hero-unit{font-size:13px;font-weight:600;opacity:.75;margin-left:4px}',
+      '.dshctp-hero-sub{font-size:12px;color:var(--dsw-alias-text-secondary,#9ca3af);',
+      '  display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px}',
+      '.dshctp-hero-sub b{font-weight:700;color:var(--dsw-alias-text-primary,inherit);',
+      '  font-variant-numeric:tabular-nums}',
+      '.dshctp-hero-act{margin-top:12px;display:flex;align-items:center;gap:10px}',
+      '.dshctp-hero-act .dshctp-btn{padding:7px 16px;font-size:13px;font-weight:600;border-radius:7px}',
+      '.dshctp-inline{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 8px;font-size:13px}',
+      '.dshctp-inline .sep{color:var(--dsw-alias-text-secondary,#9ca3af);opacity:.5}',
+      '.dshctp-inline .v{font-weight:700;font-variant-numeric:tabular-nums}',
+      '.dshctp-fold{border:1px solid var(--dsw-alias-border-primary,rgba(127,127,127,.18));',
+      '  border-radius:10px;overflow:hidden}',
+      '.dshctp-fold>summary{cursor:pointer;padding:10px 14px;font-size:12px;font-weight:600;',
+      '  color:var(--dsw-alias-text-secondary,#9ca3af);list-style:none;user-select:none}',
+      '.dshctp-fold>summary::-webkit-details-marker{display:none}',
+      '.dshctp-fold>summary::before{content:"▸ ";display:inline-block;margin-right:2px}',
+      '.dshctp-fold[open]>summary::before{content:"▾ "}',
+      '.dshctp-fold>summary:hover{background:var(--dsw-alias-bg-subtle,rgba(127,127,127,.08))}',
+      '.dshctp-fold-body{padding:0 14px 14px;border-top:1px solid var(--dsw-alias-border-primary,rgba(127,127,127,.14))}',
       // 自定义气泡的数值输入区
       '.dshctp-custom{margin-top:8px;padding:10px 12px;border-radius:8px;',
       '  background:var(--dsw-alias-bg-layer-1,rgba(127,127,127,.05));',
@@ -926,6 +953,19 @@ window.__ModuleLoader__.load({
       // 前置插件（WorkBuddy 连接插件）状态：缺插件时面板顶部给出安装指引
       const [dep, setDep] = useState(null)
 
+      // 派生值（2026-12-07 重排）：标题与折叠区要用同一份结论，
+      // 分开算会出现「标题有 ⚠ 但没展开」这类不一致。
+      const DEP_MISSING = !!(dep && dep.available === false)
+      const UNSETTLED = !!(ledger && ledger.settlement && ledger.settlement.unsettled > 0)
+      const dayCredits = Number((ledger && ledger.day || {}).workbuddyCredits) || 0
+      const monCredits = Number((ledger && ledger.month || {}).workbuddyCredits) || 0
+      const dayTurns = Number((ledger && ledger.day || {}).turns) || 0
+      const lastSpent = (() => {
+        const wb2 = (ledger && ledger.lastTurn && ledger.lastTurn.workbuddy) || null
+        const v = Number(wb2 && wb2.spent)
+        return Number.isFinite(v) ? v : 0
+      })()
+
       const load = useCallback(() => {
         pFetch('/cost-tracker/summary').then(setSummary)
         pFetch('/cost-tracker/ledger').then(setLedger)
@@ -1039,109 +1079,109 @@ window.__ModuleLoader__.load({
             ])
           : null,
 
-        // ---- 余额 ----
-        h('div', { key: 'bal', className: 'dshctp-card' }, [
-          h('h3', { key: 'h' }, '余额'),
-          h('div', { key: 'g', className: 'dshctp-grid' }, [
-            kv('DeepSeek 官方',
-              db && db.available != null ? '¥' + pNum(db.available) : (db && db.error ? '读不到' : '—'),
-              'warn'),
-            kv('阿里云券',
-              al && al.calibratedBalance != null ? '¥' + pNum(al.calibratedBalance) : '—'),
-            kv('WorkBuddy 积分',
-              wb && wb.credits != null ? pNum(wb.credits) + ' 积分' : '—', 'free'),
+        // ============================================================
+        // 2026-12-07 面板重排：建立视觉主体
+        //
+        // 用户原话：「主要按钮，或者主要的界面显示不够突出，换言之就是重点不够突出，
+        // 需要总体重新排版设计费用界面」。
+        //
+        // 之前所有信息同权重平铺（余额/记账/开关同一张卡片），眼睛不知道该看哪。
+        // 现在：今天已花 = 32px 大数字 + 主按钮紧跟其下；余额并成一行；
+        // 阿里云轮次与说明文字全部下沉到折叠区。
+        // ============================================================
+
+        // ---- 视觉主体：今天已花 ----
+        h('div', { key: 'hero', className: 'dshctp-hero' }, [
+          h('div', { key: 'lb', className: 'dshctp-hero-label' }, '今天已花'),
+          h('div', { key: 'num', className: 'dshctp-hero-num' }, [
+            pNum(dayCredits),
+            h('span', { key: 'u', className: 'dshctp-hero-unit' }, '积分'),
+          ]),
+          h('div', { key: 'sub', className: 'dshctp-hero-sub' }, [
+            h('span', { key: 'm' }, ['本月 ', h('b', { key: 'mb' }, pNum(monCredits)), ' 积分']),
+            h('span', { key: 't' }, ['今日 ', h('b', { key: 'tb' }, String(dayTurns)), ' 轮']),
+            lastSpent > 0
+              ? h('span', { key: 'l' }, ['本轮 ', h('b', { key: 'lb2' }, pNum(lastSpent)), ' 积分'])
+              : null,
+          ]),
+          h('div', { key: 'act', className: 'dshctp-hero-act' }, [
+            h('button', {
+              key: 'rc',
+              type: 'button',
+              className: 'dshctp-btn primary',
+              disabled: !!reconciling,
+              title: '拉一次当前余额并结算本轮消耗',
+              onClick: reconcile,
+            }, reconciling ? '刷新中…' : '⟳ 刷新积分并结算'),
+            recoMsg ? h('span', { key: 'm', className: 'dshctp-hint' }, recoMsg) : null,
           ]),
         ]),
 
-        // ---- 记账 ----
-        // 三组（本轮/今天/本月）分行展示，组间留空隙——之前全挤在一个 grid
-        // 里，视觉上糅成一片，用户分不清哪行属于哪一组。
-        // 阿里云**不显示人民币估算**：token×倍率的折算与真实账单偏差极大
-        // （用户明确反馈估算值误导），只报轮次，金额一律不列。
-        ledger && ledger.ok
-          ? h('div', { key: 'led', className: 'dshctp-card' }, [
-            h('h3', { key: 'h' }, '记账'),
-            h('div', { key: 'g', className: 'dshctp-grid', style: { rowGap: '12px' } }, [
-              (() => {
-                const lt = ledger.lastTurn
-                if (!lt) return kv('本轮', '—')
-                const plat = ((lt.models || [])[0] || {}).platform || ''
-                const reason = lt.workbuddy && lt.workbuddy.reason
-                const pending = reason === 'zero-pending' || reason === 'unconfirmed'
-                  || reason === 'baseline-established' || reason === 'baseline-stale'
-                if (plat === 'workbuddy' || (lt.workbuddy && typeof lt.workbuddy.spent === 'number')) {
-                  const spent = Number(lt.workbuddy && lt.workbuddy.spent)
-                  let label
-                  if (lt.allFree) label = '免费'
-                  else if (Number.isFinite(spent) && spent > 0) label = pNum(spent) + ' 积分'
-                  else if (pending) label = reason === 'unconfirmed' ? '积分未入账' : '结算中…'
-                  else label = '0 积分'
-                  return kv('本轮 · WorkBuddy', label,
-                    spent > 0 && !lt.allFree ? 'warn' : (label === '免费' ? 'free' : ''))
-                }
-                // 本轮阿里云：不给金额（无法准确计费），只确认轮次
-                return kv('本轮 · 阿里云', ((lt.models || [])[0] || {}).model || '1 轮')
-              })(),
-              // ---- 今天 ----
-              h('div', { key: 'dayhd', className: 'dshctp-hint', style: {
-                gridColumn: '1 / -1', marginTop: '4px', fontWeight: 700,
-                borderTop: '1px solid var(--dsw-alias-border-secondary, #333)', paddingTop: '8px',
-              } }, '今天'),
-              kv('阿里云', ((ledger.day || {}).turns || 0) + ' 轮（费用无法准确折算）'),
-              kv('WorkBuddy', String((ledger.day || {}).workbuddyCredits || 0) + ' 积分',
-                Number((ledger.day || {}).workbuddyCredits) > 0 ? 'warn' : ''),
-              // ---- 本月 ----
-              h('div', { key: 'monhd', className: 'dshctp-hint', style: {
-                gridColumn: '1 / -1', marginTop: '4px', fontWeight: 700,
-                borderTop: '1px solid var(--dsw-alias-border-secondary, #333)', paddingTop: '8px',
-              } }, '本月'),
-              kv('阿里云', ((ledger.month || {}).turns || 0) + ' 轮（费用无法准确折算）'),
-              kv('WorkBuddy', String((ledger.month || {}).workbuddyCredits || 0) + ' 积分'),
-            ]),
-            h('div', { key: 'n', className: 'dshctp-hint', style: { marginTop: '8px' } },
-              'WorkBuddy 按积分余额差结算，准确。阿里云的 token 计费与本插件折算方式不一致，'
-              + '插件无法给出准确金额，故只统计轮次；准确费用以阿里云控制台账单为准。'),
-          ])
-          : null,
+        // ---- 余额：一行紧凑显示 ----
+        h('div', { key: 'bal', className: 'dshctp-card' }, [
+          h('h3', { key: 'h' }, '余额'),
+          h('div', { key: 'i', className: 'dshctp-inline' }, [
+            h('span', { key: 'ds' }, ['DeepSeek ',
+              h('span', { key: 'v', className: 'v' },
+                db && db.available != null ? '¥' + pNum(db.available) : (db && db.error ? '读不到' : '—'))]),
+            h('span', { key: 's1', className: 'sep' }, '·'),
+            h('span', { key: 'al' }, ['阿里云 ',
+              h('span', { key: 'v', className: 'v' },
+                al && al.calibratedBalance != null ? '¥' + pNum(al.calibratedBalance) : '—')]),
+            h('span', { key: 's2', className: 'sep' }, '·'),
+            h('span', { key: 'wb' }, ['WorkBuddy ',
+              h('span', { key: 'v', className: 'v' },
+                wb && wb.credits != null ? pNum(wb.credits) : '—'), ' 积分']),
+          ]),
+        ]),
 
-        // ---- 结算异常提示（只读，不含按钮）----
-        // 2026-12-07：按钮原先只在这个 unsettled>0 块里渲染，但「无法归因」
-        // 提示又叫用户「点刷新积分重试」——条件不满足时按钮根本不显示。
-        // 按钮已移到下方常驻。
-        ledger && ledger.settlement && ledger.settlement.unsettled > 0
-          ? h('div', { key: 'set', className: 'dshctp-tip bad' }, [
-              h('div', { key: 'txt' },
-                '⚠ 最近 ' + ledger.settlement.recent + ' 轮里有 ' + ledger.settlement.unsettled
-                + ' 轮积分未结清：该轮消耗未确认，累计积分可能偏低。'),
+        // ---- 异常提示（有就显示在主区，不藏折叠区）----
+        DEP_MISSING
+          ? h('div', { key: 'dep', className: 'dshctp-tip bad' }, [
+              h('div', { key: 'txt', style: { fontWeight: 700 } },
+                '⚠ 缺少「WorkBuddy 连接」插件，积分功能不可用'),
+              h('div', { key: 'why', style: { marginTop: '4px', fontSize: '0.92em' } },
+                '本插件通过它的 /usage 路由读余额。没装它，「今天已花」会一直是 0。'),
+              h('div', { key: 'act', style: { marginTop: '8px' } }, [
+                h('button', {
+                  key: 're', type: 'button', className: 'dshctp-btn',
+                  onClick: () => {
+                    pFetch('/cost-tracker/dependency?force=1')
+                      .then((j) => { if (j && j.ok) setDep(j.dependency) })
+                  },
+                }, '重新检测'),
+              ]),
             ])
           : null,
-
-        // ---- 常驻「刷新积分」按钮 ----
-        // 与是否有未结清轮次无关，永远可见：拉一次当前余额并结算，
-        // 不再出现「提示叫点按钮却找不到按钮」。
-        h('div', { key: 'refresh', className: 'dshctp-actions', style: { marginTop: '8px', justifyContent: 'flex-start' } }, [
-          h('button', {
-            key: 'rc',
-            className: 'dshctp-btn',
-            type: 'button',
-            disabled: !!reconciling,
-            onClick: reconcile,
-          }, reconciling ? '结算中…' : '刷新积分并结算'),
-          recoMsg ? h('span', { key: 'm', className: 'dshctp-hint' }, recoMsg) : null,
-        ]),
-        // ---- 无法归因的轮次（余额上升导致）----
-        ledger && ledger.settlement && ledger.settlement.unresolvable > 0
-          ? h('div', { key: 'unr', className: 'dshctp-tip' },
-            '⚠ 有 ' + ledger.settlement.unresolvable + ' 轮无法归因：期间余额上升'
-            + '（充值或发放权益），无法从余额差反推消耗。可点上方的「刷新积分并结算」重试。')
+        UNSETTLED
+          ? h('div', { key: 'set', className: 'dshctp-tip bad' },
+              '⚠ 最近 ' + ledger.settlement.recent + ' 轮里有 ' + ledger.settlement.unsettled
+              + ' 轮积分未结清：该轮消耗未确认，累计可能偏低。')
           : null,
 
-        // ---- 主动建议 ----
-        // 提示开关：用户主动要的功能，放主区
+        // ---- 提示开关（用户主动要的，放主区）----
         h(NoticeSwitchesCard, { key: 'switches' }),
 
-        // ---- 模型信息编辑器 ----
-        h(ToastPrefsCard, { key: 'toastprefs' }),
+        // ---- 外观与高级（折叠）----
+        h(Fold, { key: 'foldappear', fkey: 'appear', title: '外观与高级' }, [
+          h(ToastPrefsCard, { key: 'toastprefs' }),
+        ]),
+
+        // ---- 说明与排查（折叠）----
+        h(Fold, { key: 'folddiag', fkey: 'diag', title: '说明与排查' }, [
+          h('div', { key: 'ali', className: 'dshctp-hint', style: { marginBottom: '8px' } },
+            '阿里云：今天 ' + ((ledger && ledger.day || {}).turns || 0)
+            + ' 轮、本月 ' + ((ledger && ledger.month || {}).turns || 0) + ' 轮。'
+            + '它的 token 计费与本插件折算方式不一致，无法给出准确金额，故只统计轮次；'
+            + '准确费用以阿里云控制台账单为准。'),
+          h('div', { key: 'wbn', className: 'dshctp-hint' },
+            (ledger && ledger.day && ledger.day.trackedBy === 'balance-delta'
+              ? 'WorkBuddy 按「当日首末余额差」结算（含轮与轮之间的消耗），数值准确。'
+              : 'WorkBuddy 当前按逐轮累加结算（轨迹不足时兜底），数值可能偏低。')),
+          h('div', { key: 'snd', className: 'dshctp-hint', style: { marginTop: '8px', opacity: 0.8 } },
+            '「本轮/今日」按每日 00:00（北京时间）切分。充值或发放权益的日子，'
+            + '当日消耗会把充值额加回来，不会算成少花钱。'),
+        ]),
         ]),
       ])
     }
@@ -2263,6 +2303,21 @@ window.__ModuleLoader__.load({
     }
 
     /** 设置区：位置 / 尺寸 / 停留时长，含自定义坐标与宽高 */
+    /**
+     * 折叠区（2026-12-07 面板重排）。
+     * 用原生 <details>/<summary>：无需额外 state，折叠状态由浏览器管。
+     */
+    function Fold(props) {
+      return h('details', {
+        key: props.fkey,
+        className: 'dshctp-fold',
+        open: props.open === true ? true : undefined,
+      }, [
+        h('summary', { key: 's' }, props.title),
+        h('div', { key: 'b', className: 'dshctp-fold-body' }, props.children),
+      ])
+    }
+
     /**
      * 提示开关卡片（2026-12-07 用户要求）。
      *
