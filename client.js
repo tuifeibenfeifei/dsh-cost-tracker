@@ -729,7 +729,7 @@ window.__ModuleLoader__.load({
       '.dshctp-kv{display:flex;align-items:baseline;justify-content:space-between;gap:10px}',
       '.dshctp-kv .k{color:var(--dsw-alias-text-secondary,#9ca3af);font-size:12px}',
       '.dshctp-kv .v{font-weight:700;font-variant-numeric:tabular-nums}',
-      '.dshctp-kv .v.free{color:var(--dsw-alias-state-success-primary,#22a06b)}',
+      '.dshctp-kv .v.free{color:#3f9e72}',
       '.dshctp-kv .v.warn{color:var(--dsw-alias-state-error-primary,#d92d20)}',
       '.dshctp-sep{height:1px;background:var(--dsw-alias-border-primary,#333a47);margin:8px 0}',
       '.dshctp-tip{padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.55;',
@@ -737,8 +737,8 @@ window.__ModuleLoader__.load({
       '  border:1px solid var(--dsw-alias-state-warning-primary,rgba(251,191,36,.35))}',
       '.dshctp-tip.bad{background:var(--dsw-alias-state-error-primary,rgba(217,45,32,.1));',
       '  border-color:var(--dsw-alias-state-error-primary,rgba(217,45,32,.32))}',
-      '.dshctp-tip.good{background:var(--dsw-alias-state-success-primary,rgba(34,160,107,.1));',
-      '  border-color:var(--dsw-alias-state-success-primary,rgba(34,160,107,.3))}',
+      '.dshctp-tip.good{background:rgba(30,107,72,.12);',
+      '  border-color:rgba(45,138,95,.32)}',
       '.dshctp-models{display:flex;flex-direction:column;gap:8px}',
       '.dshctp-mrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;',
       '  padding:9px 11px;border-radius:8px;',
@@ -776,9 +776,12 @@ window.__ModuleLoader__.load({
       '.dshctp-btn:hover{background:#353d4c;border-color:#5d6879}',
       '.dshctp-btn:active{background:#232935}',
       // 选中/主操作：绿色实底，与未选中的深灰明确区分
-      '.dshctp-btn.primary{background:var(--dsw-alias-state-success-primary,#22a06b);',
-      '  border-color:#2fbe81;color:#fff;box-shadow:0 1px 4px rgba(34,160,107,.35)}',
-      '.dshctp-btn.primary:hover{background:#28b578;border-color:#3fd394}',
+      // 主按钮：2026-12-07 用户反馈「绿色太亮，伤眼」，故写死暗绿并去掉发光阴影。
+      // 不用 var(--dsw-alias-state-success-primary) 是因为宿主令牌若存在会覆盖兜底值，
+      // 改了兜底也不生效——这里必须确保颜色可控。
+      '.dshctp-btn.primary{background:#1e6b48;',
+      '  border-color:#2d8a5f;color:#eafff4}',
+      '.dshctp-btn.primary:hover{background:#237a53;border-color:#37a071}',
       '.dshctp-btn.danger{background:#a72a2a;border-color:#d94a4a;color:#fff}',
       '.dshctp-hint{font-size:11px;color:var(--dsw-alias-text-secondary,#98a2b3);line-height:1.55}',
       // 提示开关（2026-12-07）：一行一项，左勾选框、中间名称、右侧灰说明
@@ -788,11 +791,12 @@ window.__ModuleLoader__.load({
       '.dshctp-switch input[type=checkbox]{flex:0 0 auto;margin:0;cursor:pointer;width:14px;height:14px;align-self:center}',
       '.dshctp-sw-name{flex:0 0 auto;font-weight:500}',
       '.dshctp-sw-desc{flex:1 1 auto;font-size:11px;color:var(--dsw-alias-text-secondary,#9ca3af)}',
-      '.dshctp-saved{font-size:11px;color:var(--dsw-alias-state-success-primary,#22a06b)}',
+      '.dshctp-saved{font-size:11px;color:#3f9e72}',
       // ===== 2026-12-07 面板重排：建立视觉主体 =====
       '.dshctp-hero{padding:18px 16px 14px;border-radius:12px;',
-      '  background:linear-gradient(180deg,rgba(34,160,107,.16),rgba(34,160,107,.03));',
-      '  border:1px solid rgba(34,160,107,.55)}',
+      // 视觉主体：绿色只留一道细边表示「这是好消息」，不再用大面积绿渐变
+      '  background:linear-gradient(180deg,rgba(30,107,72,.13),rgba(30,107,72,.02));',
+      '  border:1px solid rgba(45,138,95,.4)}',
       '.dshctp-hero-label{font-size:11px;font-weight:700;letter-spacing:.08em;',
       '  color:var(--dsw-alias-text-secondary,#9ca3af);text-transform:uppercase}',
       '.dshctp-hero-num{font-size:32px;font-weight:800;line-height:1.15;margin:6px 0 2px;',
@@ -832,7 +836,7 @@ window.__ModuleLoader__.load({
       '  background:var(--dsw-alias-bg-base,transparent);',
       '  border:1px solid var(--dsw-alias-border-strong,#4a5464)}',
       '.dshctp-num input:focus{outline:none;',
-      '  border-color:var(--dsw-alias-state-success-primary,#22a06b)}',
+      '  border-color:#2d8a5f)}',
       '.dshctp-num span.dshctp-hint{margin-left:2px}',
       // —— 主动提示（常驻条 + 帧级气泡）——
       // 常驻条位于 conversation.input.dock（输入框上方），用宿主令牌配色
@@ -846,8 +850,8 @@ window.__ModuleLoader__.load({
       '  border:1px solid var(--dsw-alias-state-warning-primary,rgba(251,191,36,.35))}',
       '.dshctn-tip.bad{background:var(--dsw-alias-state-error-primary,rgba(217,45,32,.1));',
       '  border:1px solid var(--dsw-alias-state-error-primary,rgba(217,45,32,.32))}',
-      '.dshctn-tip.ok{background:var(--dsw-alias-state-success-primary,rgba(34,160,107,.1));',
-      '  border:1px solid var(--dsw-alias-state-success-primary,rgba(34,160,107,.3))}',
+      '.dshctn-tip.ok{background:rgba(30,107,72,.14);',
+      '  border:1px solid rgba(45,138,95,.3)}',
       // 帧级气泡：位置/尺寸由 toastStyle() 以**内联样式**下发（用户可配），
       // 帧级气泡：位置/尺寸由 toastStyle() 以**内联样式**下发（用户可配），
       // 这里只留与位置无关的外观，避免两处 left/top 打架。
@@ -1983,7 +1987,7 @@ window.__ModuleLoader__.load({
         height: (cur.height + 12) + 'px',
         boxSizing: 'border-box',
         zIndex: 13499,
-        border: '1px dashed var(--dsw-alias-state-success-primary,#22a06b)',
+        border: '1px dashed #2d8a5f',
         borderRadius: '16px',
         pointerEvents: 'none',
         opacity: active ? 0.95 : 0.55,
@@ -1999,7 +2003,7 @@ window.__ModuleLoader__.load({
           height: '11px',
           cursor,
           background: 'var(--dsw-alias-bg-layer-1,#fff)',
-          border: '2px solid var(--dsw-alias-state-success-primary,#22a06b)',
+          border: '2px solid #2d8a5f',
           borderRadius: '50%',
           boxShadow: '0 1px 3px rgba(0,0,0,.3)',
           touchAction: 'none',
