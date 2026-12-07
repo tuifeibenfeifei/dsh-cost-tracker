@@ -1097,33 +1097,36 @@ window.__ModuleLoader__.load({
           ])
           : null,
 
-        // ---- 结算异常 + 手动结算按钮 ----
-        // 「N 轮积分未结清」以前是一条永远消不掉的警告——用户没有任何
-        // 办法让它消失。这里给一个「刷新积分」按钮：拉一次当前余额，
-        // 用最早未结清轮次的基准与余额差补记消耗，然后警告自然消失。
+        // ---- 结算异常提示（只读，不含按钮）----
+        // 2026-12-07：按钮原先只在这个 unsettled>0 块里渲染，但「无法归因」
+        // 提示又叫用户「点刷新积分重试」——条件不满足时按钮根本不显示。
+        // 按钮已移到下方常驻。
         ledger && ledger.settlement && ledger.settlement.unsettled > 0
           ? h('div', { key: 'set', className: 'dshctp-tip bad' }, [
-            h('div', { key: 'txt' },
-              '⚠ 最近 ' + ledger.settlement.recent + ' 轮里有 ' + ledger.settlement.unsettled
-              + ' 轮积分未结清：该轮消耗未确认，累计积分可能偏低。'),
-            h('div', { key: 'act', className: 'dshctp-actions', style: { marginTop: '8px', justifyContent: 'flex-start' } }, [
-              h('button', {
-                key: 'rc',
-                className: 'dshctp-btn',
-                type: 'button',
-                disabled: !!reconciling,
-                onClick: reconcile,
-              }, reconciling ? '结算中…' : '刷新积分并结算'),
-              recoMsg ? h('span', { key: 'm', className: 'dshctp-hint' }, recoMsg) : null,
-            ]),
-          ])
+              h('div', { key: 'txt' },
+                '⚠ 最近 ' + ledger.settlement.recent + ' 轮里有 ' + ledger.settlement.unsettled
+                + ' 轮积分未结清：该轮消耗未确认，累计积分可能偏低。'),
+            ])
           : null,
 
+        // ---- 常驻「刷新积分」按钮 ----
+        // 与是否有未结清轮次无关，永远可见：拉一次当前余额并结算，
+        // 不再出现「提示叫点按钮却找不到按钮」。
+        h('div', { key: 'refresh', className: 'dshctp-actions', style: { marginTop: '8px', justifyContent: 'flex-start' } }, [
+          h('button', {
+            key: 'rc',
+            className: 'dshctp-btn',
+            type: 'button',
+            disabled: !!reconciling,
+            onClick: reconcile,
+          }, reconciling ? '结算中…' : '刷新积分并结算'),
+          recoMsg ? h('span', { key: 'm', className: 'dshctp-hint' }, recoMsg) : null,
+        ]),
         // ---- 无法归因的轮次（余额上升导致）----
         ledger && ledger.settlement && ledger.settlement.unresolvable > 0
           ? h('div', { key: 'unr', className: 'dshctp-tip' },
             '⚠ 有 ' + ledger.settlement.unresolvable + ' 轮无法归因：期间余额上升'
-            + '（充值或发放权益），无法从余额差反推消耗。可点「刷新积分」重试。')
+            + '（充值或发放权益），无法从余额差反推消耗。可点上方的「刷新积分并结算」重试。')
           : null,
 
         // ---- 主动建议 ----
@@ -1616,7 +1619,10 @@ window.__ModuleLoader__.load({
             : (pref.size === 'large' ? 420 : pref.size === 'small' ? 220 : 300)),
         },
       }, [
-        // ① 本轮消耗气泡（按时长消失）
+        // ① 本轮消耗气泡（按时长自动消失，也可手动关闭）
+        // 2026-12-07：原先只有文字没有关闭按钮，用户反馈「没有关闭悬浮窗
+        // 提示的按钮」。补一个与下方建议/审批气泡一致的 × 按钮，点它立即
+        // 隐藏（setOff(true)），下一条消息到来时仍会重新显示。
         shown && !off
           ? h('div', {
               key: 'toast',
@@ -1626,7 +1632,22 @@ window.__ModuleLoader__.load({
               role: 'status',
               style: { ...childStyle, flexDirection: 'column', alignItems: 'stretch', pointerEvents: 'auto' },
             }, [
-              h('div', { key: 'main' }, iconOf(shown.kind) + shown.text),
+              h('div', { key: 'main', style: { display: 'flex', alignItems: 'flex-start', gap: '6px' } }, [
+                h('div', { key: 'txt', style: { flex: 1 } }, iconOf(shown.kind) + shown.text),
+                h('button', {
+                  key: 'close',
+                  type: 'button',
+                  title: '关闭提示',
+                  'aria-label': '关闭提示',
+                  onClick: (e) => { e.stopPropagation(); setOff(true) },
+                  style: {
+                    flex: '0 0 auto', border: 'none', background: 'rgba(255,255,255,0.18)',
+                    color: 'inherit', cursor: 'pointer', borderRadius: '4px',
+                    width: '22px', height: '22px', lineHeight: '20px', fontSize: '14px',
+                    padding: '0', textAlign: 'center',
+                  },
+                }, '×'),
+              ]),
             ])
           : null,
         // ② 省钱建议气泡：常驻 + 手动关闭
