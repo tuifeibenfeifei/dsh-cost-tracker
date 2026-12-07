@@ -2372,6 +2372,22 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    /**
+     * 气泡外观设置（2026-12-07 重做）。
+     *
+     * 用户反馈：「外观与高级这部分还没设计好内容，或者说没整理」。
+     * 查出的四类问题：
+     *   ① 有过期文案：写着「开启字号自适应后字号会缩放」，但该功能早已删除
+     *   ② 与主区「提示开关」重复：这里是「显示在气泡里 / 输入框上方」，
+     *      主区已有「省钱建议」总开关，两处语义重叠
+     *   ③ 无意义展示：`当前：位置 (280,0) · 大小 300×0` —— 普通用户看不懂这串坐标
+     *   ④ 全部平铺：位置/字号/拖动/提示音/时长/几何值挤成一片，无分组
+     *
+     * 现在整理成三个分组，每组一个明确标题 + 一句说明：
+     *   【位置与大小】拖动预览 + 字号
+     *   【提示音】开关 + 音量 + 音色
+     *   【显示时长】几秒后自动消失
+     */
     function ToastPrefsCard() {
       const [pref, setPref] = useState(() => readToastPref())
       useEffect(() => {
@@ -2388,172 +2404,139 @@ window.__ModuleLoader__.load({
         onClick,
       }, label)
 
-      const positions = [
-        ['left', '左侧栏旁'],
-        ['top-right', '右上角'],
-        ['bottom-right', '右下角'],
-        ['top-center', '顶部居中'],
-        ['custom', '自定义'],
-      ]
-      // 尺寸档位（内边距/最大宽度）已由上面的数值输入与拖动预览取代，
-      // 字号统一由 pref.fontPx 数值控制，故不再渲染小/中/大选项。
-      const durations = [[4000, '4 秒'], [6000, '6 秒'], [10000, '10 秒'], [0, '常驻']]
+      /** 分组标题：小标题 + 可选一句灰说明 */
+      const group = (key, title, hint, children) => h('div', {
+        key,
+        style: { marginTop: key === 'g1' ? '0' : '16px' },
+      }, [
+        h('div', {
+          key: 't',
+          style: {
+            fontSize: '12px', fontWeight: 700, marginBottom: '6px',
+            color: 'var(--dsw-alias-text-primary,inherit)',
+          },
+        }, title),
+        hint ? h('div', {
+          key: 'h',
+          className: 'dshctp-hint',
+          style: { marginBottom: '6px', opacity: 0.8 },
+        }, hint) : null,
+        h('div', { key: 'b' }, children),
+      ])
 
-      const c = pref.custom
+      const durations = [[4000, '4 秒'], [6000, '6 秒'], [10000, '10 秒'], [0, '不自动消失']]
 
-      return h('div', { className: 'dshctp-card' }, [
-        h('h3', { key: 'h' }, '气泡提示'),
+      return h('div', {}, [
 
-        h('div', { key: 'p', className: 'dshctp-hint', style: { marginBottom: '4px' } }, '显示位置'),
-        h('div', { key: 'pv' }, positions.map(([v, label]) =>
-          chip(label, pref.position === v, () => writeToastPref({ position: v }), 'pos-' + v))),
-
-        // ⚠️ 字号改用**数值输入**，不再用小/中/大选项。
-        // 用户要求：「不用什么选项选择字体，直接类似于 dsh 这样通过数值设置字体」。
-        // 默认 0 = 跟随 DSH 会话字体（readHostFontSize），填具体 px 则精确覆盖。
-        h('div', { key: 's', className: 'dshctp-hint', style: { margin: '6px 0 2px' } },
-          '气泡字号（px，0 = 跟随会话字体）'),
-        h('div', { key: 'sv', className: 'dshctp-numrow' }, [
-          h('label', { key: 'f', className: 'dshctp-num' }, [
-            h('span', { key: 'l' }, '字号'),
-            h('input', {
-              key: 'i',
-              type: 'number',
-              min: 0,
-              max: 40,
-              step: 1,
-              value: String(pref.fontPx || 0),
-              onChange: (e) => writeToastPref({ fontPx: clampNum(e.target.value, 0, 40, 0) }),
-            }),
-            h('span', { key: 'h', className: 'dshctp-hint' },
-              '当前实际 ' + (pref.fontPx > 0 ? pref.fontPx + 'px' : readHostFontSize() + 'px（跟随会话）')),
+        // ===== 分组 1：位置与大小 =====
+        group('g1', '位置与大小',
+          '开启预览后可拖动气泡：拖主体移动位置，拖左右边缘改宽度。',
+          [
+            h('div', { key: 'act', style: { marginBottom: '8px' } }, [
+              h('button', {
+                key: 'on',
+                type: 'button',
+                className: 'dshctp-btn' + (pref.editing ? ' primary' : ''),
+                onClick: () => writeToastPref({ editing: !pref.editing }),
+              }, pref.editing ? '✓ 预览已开启，点此关闭' : '① 开启拖动预览'),
+            ]),
+            h('div', { key: 'hint', className: 'dshctp-hint', style: { marginBottom: '10px', opacity: 0.75 } },
+              pref.editing
+                ? '预览浮在整个页面上，切到对话也看得见——边看对话边拖才准。10 秒无操作自动关闭。'
+                : '高度默认随内容自适应：一行文案就只占一行高。'),
+            // 最小高度开关：确实需要固定高度的人才打开
+            h('div', { key: 'mh', style: { marginBottom: '10px' } }, [
+              chip(pref.minHeightOn ? '✓ 固定最小高度' : '最小高度：随内容自适应',
+                pref.minHeightOn,
+                () => writeToastPref({ minHeightOn: !pref.minHeightOn }),
+                'minheight'),
+            ]),
+            // 字号：数值输入，0 = 跟随会话
+            h('label', { key: 'fs', className: 'dshctp-num', style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [
+              h('span', { key: 'l' }, '字号'),
+              h('input', {
+                key: 'i',
+                type: 'number',
+                min: 0,
+                max: 40,
+                step: 1,
+                value: String(pref.fontPx || 0),
+                onChange: (e) => writeToastPref({ fontPx: clampNum(e.target.value, 0, 40, 0) }),
+              }),
+              h('span', { key: 'u', className: 'dshctp-hint' },
+                pref.fontPx > 0
+                  ? 'px'
+                  : 'px（0 = 跟随会话字体，当前 ' + readHostFontSize() + 'px）'),
+            ]),
           ]),
-        ]),
 
-        // 拖动预览开关：预览是常驻浮层，切到对话也能看到，便于边看边调
-        h('div', { key: 'drag', className: 'dshctp-custom' }, [
-          h('div', { key: 't', className: 'dshctp-hint' },
-            '拖动气泡移动位置；拖左右两侧决定宽度'),
-          h('div', { key: 'rule', className: 'dshctp-hint', style: { marginTop: '2px', opacity: 0.8 } },
-            '宽度 = 你拖出来的固定值；**高度默认由内容决定**——'
-            + '一行文案就只占一行高。需要固定最小高度时，打开下面的开关。'),
-          h('div', { key: 'act', className: 'dshctp-actions', style: { justifyContent: 'flex-start', marginTop: '6px' } }, [
-            h('button', {
-              key: 'on',
-              type: 'button',
-              className: 'dshctp-btn' + (pref.editing ? ' primary' : ''),
-              onClick: () => writeToastPref({ editing: !pref.editing }),
-            }, pref.editing ? '✓ 预览已常驻，点此关闭' : '① 开启拖动预览'),
+        // ===== 分组 2：提示音 =====
+        group('g2', '提示音',
+          '音效由浏览器现场合成，无需音频文件。默认关闭。',
+          [
+            h('div', { key: 'sw', style: { marginBottom: '8px' } }, [
+              chip(pref.soundOn ? '✓ 气泡出现时响一声' : '气泡提示音（已关）',
+                pref.soundOn,
+                () => {
+                  writeToastPref({ soundOn: !pref.soundOn })
+                  if (!pref.soundOn) playNoticeSound({ ...pref, soundOn: true })
+                },
+                'sound-toggle'),
+              // 审批提醒独立开关：Agent 停下等审批是「流程卡住」的告警，
+              // 不该跟消费气泡音共用开关（2026-10-23 用户明确要求）
+              chip(pref.pendingSoundOn !== false ? '✓ 等待审批时响' : '审批提醒音（已关）',
+                pref.pendingSoundOn !== false,
+                () => {
+                  const next = !(pref.pendingSoundOn !== false)
+                  writeToastPref({ pendingSoundOn: next })
+                  if (next) playNoticeSound({ ...pref, soundOn: true })
+                },
+                'pending-sound-toggle'),
+            ]),
+            h('div', { key: 'vol', className: 'dshctp-numrow' }, [
+              h('label', { key: 'v', className: 'dshctp-num' }, [
+                h('span', { key: 'l' }, '音量'),
+                h('input', {
+                  key: 'i',
+                  type: 'number',
+                  min: 0,
+                  max: 100,
+                  step: 5,
+                  value: String(Math.round((Number(pref.soundVol) || 0) * 100)),
+                  onChange: (e) => writeToastPref({ soundVol: clampNum(e.target.value, 0, 100, 30) / 100 }),
+                }),
+                h('span', { key: 'u', className: 'dshctp-hint' }, '%'),
+              ]),
+              h('button', {
+                key: 'test',
+                type: 'button',
+                className: 'dshctp-btn',
+                onClick: () => playNoticeSound({ ...pref, soundOn: true }),
+              }, '试听'),
+            ]),
+            h('div', { key: 'kind', style: { marginTop: '6px' } }, [
+              chip(pref.soundKind === 'ping' ? '✓ 清脆' : '清脆',
+                pref.soundKind === 'ping',
+                () => { writeToastPref({ soundKind: 'ping' }); playNoticeSound({ ...pref, soundOn: true, soundKind: 'ping' }) },
+                'kind-ping'),
+              chip(pref.soundKind === 'coin' ? '✓ 金币' : '金币',
+                pref.soundKind === 'coin',
+                () => { writeToastPref({ soundKind: 'coin' }); playNoticeSound({ ...pref, soundOn: true, soundKind: 'coin' }) },
+                'kind-coin'),
+              chip(pref.soundKind === 'soft' ? '✓ 柔和' : '柔和',
+                pref.soundKind === 'soft',
+                () => { writeToastPref({ soundKind: 'soft' }); playNoticeSound({ ...pref, soundOn: true, soundKind: 'soft' }) },
+                'kind-soft'),
+            ]),
           ]),
-          // 最小高度开关：默认关（高度完全由内容决定）
-          h('div', { key: 'mh', style: { marginTop: '6px' } }, [
-            chip(pref.minHeightOn ? '✓ 启用最小高度' : '启用最小高度（当前：随内容自适应）',
-              pref.minHeightOn,
-              () => writeToastPref({ minHeightOn: !pref.minHeightOn }),
-              'minheight'),
+
+        // ===== 分组 3：显示时长 =====
+        group('g3', '显示时长',
+          '气泡停留多久后自动消失。「不自动消失」时需手动点 × 关闭。',
+          [
+            h('div', { key: 'dv' }, durations.map(([v, label]) =>
+              chip(label, pref.durationMs === v, () => writeToastPref({ durationMs: v }), 'dur-' + v))),
           ]),
-          h('div', { key: 'hint', className: 'dshctp-hint', style: { marginTop: '2px', opacity: 0.8 } },
-            pref.editing
-              ? '预览气泡已浮在页面上，切到对话界面它也还在——边看对话边拖，位置才准。'
-              + '10 秒无操作会自动关闭（拖动时会重新计时）。'
-              : '开启后预览气泡会浮在整个页面上（不只在费用面板），切到对话也能看到；'
-              + '10 秒无操作自动关闭。'),
-        ]),
-
-        // ⚠️ 「字号随尺寸自适应」开关已移除。
-        // 用户明确要求去掉按宽高缩放字号的做法：横向（宽度）由拖动决定，
-        // 纵向随内容自适应，字号保持固定（fontPx 或会话字体）。
-        // 因此这里不再渲染 autoFit 开关。
-
-        // ---- 提示音 ----
-        h('div', { key: 'snd', className: 'dshctp-hint', style: { margin: '8px 0 2px' } }, '提示音'),
-        h('div', { key: 'sndv' }, [
-          chip(pref.soundOn ? '✓ 气泡出现时响一声' : '气泡出现时响一声（已关闭）',
-            pref.soundOn,
-            () => {
-              writeToastPref({ soundOn: !pref.soundOn })
-              // 开启时立刻试听，让用户马上知道音量与音色是否合适
-              if (!pref.soundOn) playNoticeSound({ ...pref, soundOn: true })
-            },
-            'sound-toggle'),
-          // 审批提醒独立开关：默认开。Agent 停下来等审批时静默阻塞，
-          // 用户离开电脑就不知道流程卡住了——这是告警，不该跟消费气泡音共用开关。
-          chip(pref.pendingSoundOn !== false ? '✓ 等待审批时响一声' : '等待审批时响一声（已关闭）',
-            pref.pendingSoundOn !== false,
-            () => {
-              const next = !(pref.pendingSoundOn !== false)
-              writeToastPref({ pendingSoundOn: next })
-              if (next) playNoticeSound({ ...pref, soundOn: true })
-            },
-            'pending-sound-toggle'),
-        ]),
-        h('div', { key: 'sndrow', className: 'dshctp-numrow', style: { marginTop: '6px' } }, [
-          h('label', { key: 'vol', className: 'dshctp-num' }, [
-            h('span', { key: 'l' }, '音量'),
-            h('input', {
-              key: 'i',
-              type: 'number',
-              min: 0,
-              max: 100,
-              step: 5,
-              value: String(Math.round((Number(pref.soundVol) || 0) * 100)),
-              onChange: (e) => writeToastPref({ soundVol: clampNum(e.target.value, 0, 100, 30) / 100 }),
-            }),
-            h('span', { key: 'h', className: 'dshctp-hint' }, '%'),
-          ]),
-          h('button', {
-            key: 'test',
-            type: 'button',
-            className: 'dshctp-btn',
-            onClick: () => playNoticeSound({ ...pref, soundOn: true }),
-          }, '试听'),
-        ]),
-        h('div', { key: 'sndkind', style: { marginTop: '6px' } }, [
-          chip(pref.soundKind === 'ping' ? '✓ 清脆' : '清脆',
-            pref.soundKind === 'ping',
-            () => { writeToastPref({ soundKind: 'ping' }); playNoticeSound({ ...pref, soundOn: true, soundKind: 'ping' }) },
-            'kind-ping'),
-          chip(pref.soundKind === 'coin' ? '✓ 金币' : '金币',
-            pref.soundKind === 'coin',
-            () => { writeToastPref({ soundKind: 'coin' }); playNoticeSound({ ...pref, soundOn: true, soundKind: 'coin' }) },
-            'kind-coin'),
-          chip(pref.soundKind === 'soft' ? '✓ 柔和' : '柔和',
-            pref.soundKind === 'soft',
-            () => { writeToastPref({ soundKind: 'soft' }); playNoticeSound({ ...pref, soundOn: true, soundKind: 'soft' }) },
-            'kind-soft'),
-        ]),
-        h('div', { key: 'sndhint', className: 'dshctp-hint', style: { marginTop: '2px', opacity: 0.8 } },
-          '音效由浏览器现场合成，无外部文件依赖。默认关闭；'
-          + '若浏览器拦截自动播放，首次点击页面后即可正常出声。'),
-
-        // 建议的显示位置：默认并进气泡（不在输入框上方另开一条）
-        h('div', { key: 'dk', className: 'dshctp-hint', style: { margin: '6px 0 2px' } }, '省钱建议'),
-        h('div', { key: 'dkv' }, [
-          chip(pref.dockAdvice ? '显示在输入框上方' : '✓ 显示在气泡里（推荐）',
-            !pref.dockAdvice,
-            () => writeToastPref({ dockAdvice: false }),
-            'dock-off'),
-          chip(pref.dockAdvice ? '✓ 显示在输入框上方' : '显示在输入框上方',
-            pref.dockAdvice,
-            () => writeToastPref({ dockAdvice: true }),
-            'dock-on'),
-        ]),
-        h('div', { key: 'dkh', className: 'dshctp-hint', style: { marginTop: '2px', opacity: 0.8 } },
-          pref.dockAdvice
-            ? '建议会在输入框上方常驻一条，同时气泡里也会带一行。'
-            : '建议直接并进气泡显示（第 2 行），输入框上方不再另占位置。'),
-
-        h('div', { key: 'd', className: 'dshctp-hint', style: { margin: '4px 0' } }, '停留时长'),
-        h('div', { key: 'dv' }, durations.map(([v, label]) =>
-          chip(label, pref.durationMs === v, () => writeToastPref({ durationMs: v }), 'dur-' + v))),
-
-        h('div', { key: 'n', className: 'dshctp-hint', style: { marginTop: '6px' } },
-          '开启「字号自适应」后，字号与内边距会随气泡宽高按比例变化。'),
-
-        // 当前几何值（只读展示，方便核对；真正改尺寸靠拖动）
-        h('div', { key: 'geo', className: 'dshctp-hint', style: { marginTop: '4px' } },
-          '当前：位置 (' + c.x + ', ' + c.y + ') · 大小 ' + c.width + '×'
-          + (c.height > 0 ? c.height : '自适应')),
       ])
     }
 
