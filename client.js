@@ -1174,12 +1174,19 @@ window.__ModuleLoader__.load({
               + ' 轮积分未结清：该轮消耗未确认，累计可能偏低。')
           : null,
 
+        // ---- 按会话归因（v0.7.3）：回答「这个对话花了多少」----
+        h(SessionCostCard, { key: 'bysession' }),
+
         // ---- 提示开关（用户主动要的，放主区）----
         h(NoticeSwitchesCard, { key: 'switches' }),
 
         // ---- 外观与高级（折叠）----
         h(Fold, { key: 'foldappear', fkey: 'appear', title: '外观与高级' }, [
           h(ToastPrefsCard, { key: 'toastprefs' }),
+          // 阈值告警与外观放一起：都属于「怎么提醒我」的设置
+          h('div', { key: 'alertsep', style: { marginTop: '16px', paddingTop: '14px',
+            borderTop: '1px solid var(--dsw-alias-border-primary,#333a47)' } },
+            h(AlertCfgCard, { key: 'alertcfg' })),
         ]),
 
         // ---- 说明与排查（折叠）----
@@ -1357,6 +1364,22 @@ window.__ModuleLoader__.load({
             const prevKey = noticeShared && typeof noticeShared.key === 'string' ? noticeShared.key : ''
             // 只有「上一轮基准已建立 且 组合 key 变了」才算新回合：
             // 首次 poll 只建基准不弹，避免每次开页面都重放历史气泡。
+            // 阈值配置（v0.7.3）：60 秒拉一次就够，不必每轮 poll 都请求。
+            // 放在 toast 判定之前，保证本轮就能用上最新阈值。
+            try {
+              const nowMs = Date.now()
+              if (!noticeShared) noticeShared = { ledger: null, lastTurn: 0, key: '', toast: null, alertCfg: null, alertedAt: {} }
+              if (!noticeShared.alertCfgAt || nowMs - noticeShared.alertCfgAt > 60000 || noticeShared.alertCfg === null) {
+                noticeShared.alertCfgAt = nowMs
+                pFetch('/cost-tracker/alerts').then((ac) => {
+                  if (ac && ac.ok && ac.cfg) {
+                    if (!noticeShared) noticeShared = { ledger: null, lastTurn: 0, key: '', toast: null, alertCfg: null, alertedAt: {} }
+                    noticeShared.alertCfg = ac.cfg
+                  }
+                }).catch(() => {})
+              }
+            } catch { /* 阈值拉取失败按「无阈值」处理，不弹告警 */ }
+
             const hasBaseline = prevKey !== ''
             const isNewTurn = hasBaseline && key !== prevKey
             let toast = null
@@ -1383,6 +1406,43 @@ window.__ModuleLoader__.load({
                 kind = 'spent'
               }
               if (text) toast = { key: 'turn-' + cur + '-' + Date.now(), text, kind }
+
+              // ---- 阈值告警（v0.7.3 P2）----
+              // 只在「本轮消耗」气泡已经存在时追加一行，不另开气泡：
+              // 告警是「这一轮花超了」的补充说明，跟本轮消耗同生共死是合理语义，
+              // 也避免再多一类弹窗（用户已要求界面简化）。
+              try {
+                const cfg = noticeShared && noticeShared.alertCfg
+                if (toast && cfg) {
+                  const hits = []
+                  const spent = Number(wb && wb.spent) || 0
+                  const dayC = Number(j && j.day && j.day.workbuddyCredits) || 0
+                  const monC = Number(j && j.month && j.month.workbuddyCredits) || 0
+                  const t1 = Number(cfg.turnCredits) || 0
+                  const t2 = Number(cfg.dayCredits) || 0
+                  const t3 = Number(cfg.monthCredits) || 0
+                  if (t1 > 0 && spent > t1) hits.push('单轮超 ' + pNum(t1))
+                  if (t2 > 0 && dayC > t2) hits.push('今天超 ' + pNum(t2))
+                  if (t3 > 0 && monC > t3) hits.push('本月超 ' + pNum(t3))
+                  if (hits.length) {
+                    // 同一轮只追加一次：用 turn 号做去重键
+                    const dedup = String(cur)
+                    if (!noticeShared.alertedAt || noticeShared.alertedAt[dedup] !== true) {
+                      if (!noticeShared.alertedAt) noticeShared.alertedAt = {}
+                      noticeShared.alertedAt[dedup] = true
+                      // 只保留最近 200 个去重键，避免无限增长
+                      const keys = Object.keys(noticeShared.alertedAt)
+                      if (keys.length > 200) {
+                        for (const k of keys.slice(0, keys.length - 200)) {
+                          delete noticeShared.alertedAt[k]
+                        }
+                      }
+                      toast.text = toast.text + '\n⚠ ' + hits.join(' · ')
+                      toast.kind = 'spent'
+                    }
+                  }
+                }
+              } catch { /* 告警失败不影响正常气泡 */ }
             }
             // 提示音：只在**真要弹气泡**时响一次。
             // 放在这里而不是组件里，是因为这里是唯一确定「有新回合」的位置，
@@ -1413,7 +1473,7 @@ window.__ModuleLoader__.load({
             // → toast 恒为 null → 气泡永远不显示。
             // （2026-10-22 实测：lastTurn 正确变 206，但 toast 一直是 null，
             //  用户反馈「再触发一次冒泡，我没看见」就是这个原因。）
-            if (!noticeShared) noticeShared = { ledger: null, lastTurn: 0, key: '', toast: null }
+            if (!noticeShared) noticeShared = { ledger: null, lastTurn: 0, key: '', toast: null, alertCfg: null, alertedAt: {} }
             const prevLevel = noticeShared.advice ? noticeShared.advice.level : ''
             const prevMsg = noticeShared.advice ? noticeShared.advice.message : ''
             noticeShared.advice = j.advice
@@ -2318,6 +2378,167 @@ window.__ModuleLoader__.load({
     }
 
     /** 设置区：位置 / 尺寸 / 停留时长，含自定义坐标与宽高 */
+    /**
+     * 按会话归因卡片（v0.7.3 P2）。
+     *
+     * 回答用户的问题「这个对话一共花了多少」。
+     * 用户会开很多会话，只看一个总数不够——需要知道钱花在哪个会话上。
+     *
+     * 排序按消耗降序，最贵的在最上面。只显示有消耗的会话，
+     * 全免费的会话不占位置（否则列表会被大量 0 淹没）。
+     */
+    function SessionCostCard() {
+      const [data, setData] = useState(null)
+      const [err, setErr] = useState('')
+      const [days, setDays] = useState(7)
+
+      const load = useCallback(() => {
+        pFetch('/cost-tracker/by-session?days=' + days)
+          .then((j) => {
+            if (j && j.ok) { setData(j); setErr('') }
+            else setErr((j && j.error) || '读取失败')
+          })
+          .catch((e) => setErr(String((e && e.message) || e)))
+      }, [days])
+
+      useEffect(() => { load() }, [load])
+
+      const list = (data && data.sessions) || []
+      const shown = list.filter((x) => x.credits > 0 || x.turns > 0)
+
+      return h('div', { className: 'dshctp-card' }, [
+        h('div', {
+          key: 'hd',
+          style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' },
+        }, [
+          h('h3', { key: 'h', style: { margin: 0 } }, '按会话归因'),
+          h('span', {
+            key: 'd',
+            className: 'dshctp-hint',
+            style: { marginLeft: 'auto', fontSize: '11px' },
+          }, '最近 ' + days + ' 天'),
+        ]),
+        h('div', { key: 'chips', style: { marginBottom: '8px' } },
+          [1, 3, 7, 30].map((d) => h('button', {
+            key: 'd' + d,
+            type: 'button',
+            className: 'dshctp-btn' + (days === d ? ' primary' : ''),
+            style: { marginRight: '6px', padding: '3px 10px', fontSize: '11px' },
+            onClick: () => setDays(d),
+          }, d + ' 天'))),
+        err
+          ? h('div', { key: 'e', className: 'dshctp-hint', style: { color: '#c96' } }, err)
+          : null,
+        !data && !err
+          ? h('div', { key: 'l', className: 'dshctp-hint' }, '读取中…')
+          : null,
+        data && shown.length === 0
+          ? h('div', { key: 'n', className: 'dshctp-hint' },
+              '最近 ' + days + ' 天没有可归因的消耗。')
+          : null,
+        shown.length
+          ? h('div', { key: 'rows' }, shown.slice(0, 12).map((x) => h('div', {
+              key: 'r' + x.session,
+              style: {
+                display: 'flex', alignItems: 'baseline', gap: '10px',
+                padding: '5px 0',
+                borderBottom: '1px solid rgba(127,127,127,.12)',
+                fontSize: '12px',
+              },
+            }, [
+              h('span', {
+                key: 's',
+                style: {
+                  fontFamily: 'ui-monospace,monospace', fontSize: '11px',
+                  color: 'var(--dsw-alias-text-secondary,#98a2b3)',
+                  flex: '0 0 auto', minWidth: '78px',
+                },
+                title: x.session,
+              }, x.session),
+              h('span', { key: 'c', style: { fontWeight: 700, flex: '0 0 auto' } },
+                pNum(x.credits) + ' 积分'),
+              h('span', { key: 't', className: 'dshctp-hint', style: { flex: '1 1 auto' } },
+                x.turns + ' 轮 · ' + Math.round(x.tokens / 1000) + 'k tokens'),
+            ])))
+          : null,
+        shown.length > 12
+          ? h('div', { key: 'more', className: 'dshctp-hint', style: { marginTop: '6px', opacity: .7 } },
+              '共 ' + shown.length + ' 个会话，只列前 12 个')
+          : null,
+        h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '8px', opacity: .75 } },
+          '只统计有积分消耗的轮次。会话标识取前 12 位，用于区分不同对话。'),
+      ])
+    }
+
+    /**
+     * 阈值告警设置卡片（v0.7.3 P2）。
+     *
+     * 三个阈值各自独立，填 0 即关闭该项。
+     * 阈值只影响「是否提示」，不影响记账——记账口径不因告警开关变化。
+     */
+    function AlertCfgCard() {
+      const [cfg, setCfg] = useState(null)
+      const [saved, setSaved] = useState('')
+
+      useEffect(() => {
+        pFetch('/cost-tracker/alerts')
+          .then((j) => { if (j && j.ok) setCfg(j.cfg) })
+          .catch(() => {})
+      }, [])
+
+      const save = (patch) => {
+        const next = { ...(cfg || {}), ...patch }
+        setCfg(next)
+        pFetch('/cost-tracker/alerts', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(next),
+        }).then((j) => {
+          setSaved(j && j.ok ? '已保存' : '保存失败')
+          setTimeout(() => setSaved(''), 2000)
+        }).catch(() => {
+          setSaved('保存失败')
+          setTimeout(() => setSaved(''), 2000)
+        })
+      }
+
+      const row = (key, label, hint) => h('label', {
+        key,
+        className: 'dshctp-num',
+        style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' },
+      }, [
+        h('span', { key: 'l', style: { flex: '0 0 96px', fontSize: '12px' } }, label),
+        h('input', {
+          key: 'i',
+          type: 'number',
+          min: 0,
+          step: 10,
+          value: String(cfg && cfg[key] != null ? cfg[key] : ''),
+          onChange: (e) => save({ [key]: clampNum(e.target.value, 0, 1000000, 0) }),
+        }),
+        h('span', { key: 'u', className: 'dshctp-hint', style: { flex: '1 1 auto' } }, hint),
+      ])
+
+      return h('div', {}, [
+        h('div', {
+          key: 't',
+          style: { fontSize: '12px', fontWeight: 700, marginBottom: '6px' },
+        }, '消耗告警阈值'),
+        h('div', { key: 'h', className: 'dshctp-hint', style: { marginBottom: '10px', opacity: .8 } },
+          '超过阈值时在气泡里提示一次。填 0 关闭该项。不影响记账。'),
+        cfg
+          ? h('div', { key: 'rows' }, [
+              row('turnCredits', '单轮', '单轮消耗超过多少积分'),
+              row('dayCredits', '当天', '当天累计超过多少积分'),
+              row('monthCredits', '当月', '当月累计超过多少积分'),
+            ])
+          : h('div', { key: 'l', className: 'dshctp-hint' }, '读取中…'),
+        saved
+          ? h('div', { key: 's', className: 'dshctp-saved', style: { marginTop: '4px' } }, saved)
+          : null,
+      ])
+    }
+
     /**
      * 折叠区（2026-12-07 面板重排）。
      * 用原生 <details>/<summary>：无需额外 state，折叠状态由浏览器管。
