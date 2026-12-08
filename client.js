@@ -1409,10 +1409,10 @@ window.__ModuleLoader__.load({
               // 若先判 reason 就会显示「本轮积分未入账」——把没花钱的
               // 一轮说成账没算清，是误导。免费轮应直接说「本轮免费」。
               if (lt.allFree) {
-                text = '本轮免费，未消耗积分'
+                text = '本轮免费'
                 kind = 'free'
               } else if (wb.reason === 'unconfirmed' || wb.reason === 'zero-pending') {
-                text = '本轮积分未入账，稍后自动结算'
+                text = '本轮未入账，稍后结算'
                 kind = 'pending'
               } else if (Number(wb.spent) > 0) {
                 text = '本轮消耗 ' + pNum(wb.spent) + ' 积分'
@@ -1453,7 +1453,9 @@ window.__ModuleLoader__.load({
                           delete noticeShared.alertedAt[k]
                         }
                       }
-                      toast.text = toast.text + '\n⚠ ' + hits.join(' · ')
+                      // 不拼进 text：气泡是单行文本节点，\n 不会换行。
+                      // 改存结构化数组，由渲染层单独出一行（v0.7.7）。
+                      toast.warn = hits
                       toast.kind = 'spent'
                     }
                   }
@@ -1623,7 +1625,11 @@ window.__ModuleLoader__.load({
       if (noticeShared.toast && noticeAllowed(pref, noticeShared.toast.kind)) {
         const tcls = noticeShared.toast.kind === 'spent' ? 'dshctn-tip warn'
           : (noticeShared.toast.kind === 'free' ? 'dshctn-tip ok' : 'dshctn-tip bad')
-        nodes.push(h('div', { key: noticeShared.toast.key, className: tcls }, '🧾 ' + noticeShared.toast.text))
+        const tw = noticeShared.toast.warn
+        nodes.push(h('div', { key: noticeShared.toast.key, className: tcls },
+          tw && tw.length
+            ? ['🧾 ' + noticeShared.toast.text, h('div', { key: 'w', style: { fontSize: '11px', opacity: .85, whiteSpace: 'nowrap' } }, '⚠ ' + tw.join('   '))]
+            : '🧾 ' + noticeShared.toast.text))
       }
       return h('div', { className: 'dshctn-dock' }, nodes)
     }
@@ -1759,7 +1765,18 @@ window.__ModuleLoader__.load({
               style: { ...childStyle, flexDirection: 'column', alignItems: 'stretch', pointerEvents: 'auto' },
             }, [
               h('div', { key: 'main', style: { display: 'flex', alignItems: 'flex-start', gap: '6px' } }, [
-                h('div', { key: 'txt', style: { flex: 1 } }, iconOf(shown.kind) + shown.text),
+                h('div', { key: 'txt', style: { flex: 1, minWidth: 0 } }, [
+                  h('div', { key: 'm', style: { whiteSpace: 'nowrap', overflow: 'hidden',
+                    textOverflow: 'ellipsis' } }, iconOf(shown.kind) + shown.text),
+                  // 超阈值单独一行，右对齐小字，不跟主句挤在一起
+                  (shown.warn && shown.warn.length)
+                    ? h('div', {
+                        key: 'w',
+                        style: { marginTop: '2px', fontSize: '11px', opacity: .85,
+                          fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
+                      }, '⚠ ' + shown.warn.join('   '))
+                    : null,
+                ]),
                 h('button', {
                   key: 'close',
                   type: 'button',
