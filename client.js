@@ -1766,14 +1766,17 @@ window.__ModuleLoader__.load({
             }, [
               h('div', { key: 'main', style: { display: 'flex', alignItems: 'flex-start', gap: '6px' } }, [
                 h('div', { key: 'txt', style: { flex: 1, minWidth: 0 } }, [
-                  h('div', { key: 'm', style: { whiteSpace: 'nowrap', overflow: 'hidden',
-                    textOverflow: 'ellipsis' } }, iconOf(shown.kind) + shown.text),
+                  // 不做 nowrap+ellipsis（v0.7.8）：气泡自身有 maxWidth，
+                  // 文字一长就被截成「…」比换行更糟。改为正常折行。
+                  h('div', { key: 'm', style: { whiteSpace: 'normal', wordBreak: 'break-word' } },
+                    iconOf(shown.kind) + shown.text),
                   // 超阈值单独一行，右对齐小字，不跟主句挤在一起
                   (shown.warn && shown.warn.length)
                     ? h('div', {
                         key: 'w',
-                        style: { marginTop: '2px', fontSize: '11px', opacity: .85,
-                          fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
+                        style: { marginTop: '3px', fontSize: '11px', opacity: .85,
+                          fontVariantNumeric: 'tabular-nums', whiteSpace: 'normal',
+                          wordBreak: 'break-word', lineHeight: '15px' },
                       }, '⚠ ' + shown.warn.join('   '))
                     : null,
                 ]),
