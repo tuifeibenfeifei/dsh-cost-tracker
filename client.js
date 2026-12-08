@@ -2446,15 +2446,30 @@ window.__ModuleLoader__.load({
                 fontSize: '12px',
               },
             }, [
-              h('span', {
+              h('div', {
                 key: 's',
-                style: {
-                  fontFamily: 'ui-monospace,monospace', fontSize: '11px',
-                  color: 'var(--dsw-alias-text-secondary,#98a2b3)',
-                  flex: '0 0 auto', minWidth: '78px',
-                },
-                title: x.session,
-              }, x.session),
+                style: { flex: '1 1 auto', minWidth: '0' },
+              }, [
+                h('div', {
+                  key: 't',
+                  style: {
+                    fontSize: '12px', fontWeight: 600,
+                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                  },
+                  title: (x.title || x.session) + ' · ' + x.session,
+                }, x.title || x.session),
+                x.title
+                  ? h('div', {
+                      key: 'sub',
+                      className: 'dshctp-hint',
+                      style: {
+                        fontSize: '10px', fontFamily: 'ui-monospace,monospace',
+                        opacity: .65, overflow: 'hidden',
+                        textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      },
+                    }, x.session)
+                  : null,
+              ]),
               h('span', { key: 'c', style: { fontWeight: 700, flex: '0 0 auto' } },
                 pNum(x.credits) + ' 积分'),
               h('span', { key: 't', className: 'dshctp-hint', style: { flex: '1 1 auto' } },
@@ -2466,42 +2481,72 @@ window.__ModuleLoader__.load({
               '共 ' + shown.length + ' 个会话，只列前 12 个')
           : null,
         h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '8px', opacity: .75 } },
-          '只统计有积分消耗的轮次。会话标识取前 12 位，用于区分不同对话。'),
+          '只统计有积分消耗的轮次。标题取自该对话的第一条发言，取不到时显示会话标识。'),
       ])
     }
 
     /**
-     * 阈值告警设置卡片（v0.7.3 P2）。
+     * 阈值告警设置卡片（v0.7.4 重做）。
      *
-     * 三个阈值各自独立，填 0 即关闭该项。
-     * 阈值只影响「是否提示」，不影响记账——记账口径不因告警开关变化。
+     * 用户要求：「设置界面应该添加一个保存设置界面，不要显示已保存，
+     * 让使用者自己来保存，设置保存更好」。
+     *
+     * 所以：输入只改本地草稿，不落盘；点「保存设置」才提交。
+     * 有未保存改动时明确提示，避免用户以为已经生效。
+     *
+     * 阈值支持两位小数（用户反馈：普通对话一轮不到 1 积分，整数测不出来）。
      */
     function AlertCfgCard() {
-      const [cfg, setCfg] = useState(null)
-      const [saved, setSaved] = useState('')
-
+      const [saved, setSaved] = useState(null)   // 服务端当前值
+      const [draft, setDraft] = useState(null)   // 本地草稿
+      const [msg, setMsg] = useState('')
+      const [busy, setBusy] = useState(false)
+    
       useEffect(() => {
         pFetch('/cost-tracker/alerts')
-          .then((j) => { if (j && j.ok) setCfg(j.cfg) })
+          .then((j) => {
+            if (j && j.ok && j.cfg) { setSaved(j.cfg); setDraft({ ...j.cfg }) }
+          })
           .catch(() => {})
       }, [])
-
-      const save = (patch) => {
-        const next = { ...(cfg || {}), ...patch }
-        setCfg(next)
+    
+      const dirty = !!(saved && draft && (
+        Number(saved.turnCredits) !== Number(draft.turnCredits)
+        || Number(saved.dayCredits) !== Number(draft.dayCredits)
+        || Number(saved.monthCredits) !== Number(draft.monthCredits)
+      ))
+    
+      const setOne = (key, raw) => {
+        // 允许空串表示「0」，允许两位小数
+        const v = raw === '' ? 0 : Number(raw)
+        setDraft((d) => ({ ...(d || {}), [key]: Number.isFinite(v) ? Math.max(0, v) : 0 }))
+        setMsg('')
+      }
+    
+      const save = () => {
+        if (!draft) return
+        setBusy(true)
         pFetch('/cost-tracker/alerts', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(next),
+          body: JSON.stringify(draft),
         }).then((j) => {
-          setSaved(j && j.ok ? '已保存' : '保存失败')
-          setTimeout(() => setSaved(''), 2000)
-        }).catch(() => {
-          setSaved('保存失败')
-          setTimeout(() => setSaved(''), 2000)
-        })
+          if (j && j.ok && j.cfg) {
+            setSaved(j.cfg)
+            setDraft({ ...j.cfg })
+            setMsg('已保存')
+          } else {
+            setMsg('保存失败')
+          }
+        }).catch(() => setMsg('保存失败'))
+          .then(() => setBusy(false))
       }
-
+    
+      const reset = () => {
+        setDraft(saved ? { ...saved } : null)
+        setMsg('')
+      }
+    
       const row = (key, label, hint) => h('label', {
         key,
         className: 'dshctp-num',
@@ -2512,29 +2557,52 @@ window.__ModuleLoader__.load({
           key: 'i',
           type: 'number',
           min: 0,
-          step: 10,
-          value: String(cfg && cfg[key] != null ? cfg[key] : ''),
-          onChange: (e) => save({ [key]: clampNum(e.target.value, 0, 1000000, 0) }),
+          step: 0.01,
+          value: draft && draft[key] != null ? String(draft[key]) : '',
+          onChange: (e) => setOne(key, e.target.value),
         }),
         h('span', { key: 'u', className: 'dshctp-hint', style: { flex: '1 1 auto' } }, hint),
       ])
-
+    
       return h('div', {}, [
         h('div', {
           key: 't',
           style: { fontSize: '12px', fontWeight: 700, marginBottom: '6px' },
         }, '消耗告警阈值'),
         h('div', { key: 'h', className: 'dshctp-hint', style: { marginBottom: '10px', opacity: .8 } },
-          '超过阈值时在气泡里提示一次。填 0 关闭该项。不影响记账。'),
-        cfg
+          '超过阈值时在气泡里提示一次。填 0 关闭该项，可填两位小数。不影响记账。'),
+        draft
           ? h('div', { key: 'rows' }, [
               row('turnCredits', '单轮', '单轮消耗超过多少积分'),
               row('dayCredits', '当天', '当天累计超过多少积分'),
               row('monthCredits', '当月', '当月累计超过多少积分'),
             ])
           : h('div', { key: 'l', className: 'dshctp-hint' }, '读取中…'),
-        saved
-          ? h('div', { key: 's', className: 'dshctp-saved', style: { marginTop: '4px' } }, saved)
+        draft
+          ? h('div', {
+              key: 'act',
+              style: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px' },
+            }, [
+              h('button', {
+                key: 'save',
+                type: 'button',
+                className: 'dshctp-btn' + (dirty ? ' primary' : ''),
+                disabled: busy || !dirty,
+                onClick: save,
+              }, busy ? '保存中…' : '保存设置'),
+              h('button', {
+                key: 'reset',
+                type: 'button',
+                className: 'dshctp-btn',
+                disabled: busy || !dirty,
+                onClick: reset,
+              }, '撤销修改'),
+              dirty
+                ? h('span', { key: 'd', className: 'dshctp-hint', style: { color: '#c9a227' } },
+                    '有未保存的修改')
+                : null,
+              msg ? h('span', { key: 'm', className: 'dshctp-saved' }, msg) : null,
+            ])
           : null,
       ])
     }
@@ -2674,7 +2742,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'dshctp-btn' + (pref.editing ? ' primary' : ''),
                 onClick: () => writeToastPref({ editing: !pref.editing }),
-              }, pref.editing ? '✓ 预览已开启，点此关闭' : '① 开启拖动预览'),
+              }, pref.editing ? '✓ 拖动预览已开' : '拖动预览'),
             ]),
             h('div', { key: 'hint', className: 'dshctp-hint', style: { marginBottom: '10px', opacity: 0.75 } },
               pref.editing
