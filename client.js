@@ -929,8 +929,24 @@ window.__ModuleLoader__.load({
     }
 
     /** 取一次 JSON；失败返回 null，由调用方兜底 */
-    function pFetch(path) {
-      return fetch(path, { cache: 'no-store', headers: { accept: 'application/json' } })
+    /**
+     * 拉插件接口。
+     *
+     * ⚠️ opts 必须透传（2026-12-08 修）：以前这个函数只接一个参数，
+     * 把第二个参数整个丢掉——写请求（save/set）全都变成 GET，
+     * 服务端按读处理，什么都没保存，前端却显示「已保存」。
+     * 这类「静默变成别的请求」的 bug 语法检查查不出来，
+     * 只能靠实际调用对照服务端状态发现。
+     */
+    function pFetch(path, opts) {
+      const init = {
+        cache: 'no-store',
+        headers: { accept: 'application/json' },
+        ...(opts || {}),
+      }
+      // 合并头，不要因为传了 opts 就丢掉 accept
+      init.headers = { accept: 'application/json', ...((opts && opts.headers) || {}) }
+      return fetch(path, init)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
     }

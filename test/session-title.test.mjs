@@ -60,18 +60,21 @@ test('extractFirstUserText 容忍坏行', () => {
   assert.equal(extractFirstUserText(chunk), '好行')
 })
 
-test('makeTitleResolver 能从投影缓存取标题', () => {
+test('makeTitleResolver 按前缀匹配完整 id（真实结构）', () => {
+  // 真实情况：记账存 session-e6a8（12 位截断），
+  // DSH 文件名是 session-e6a89ed6-285a-4bc1-9baa-0ee6477e1ba5
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dshct-title-'))
   try {
     const dir = path.join(home, 'storages', 'session_proj' + 'cache', 'sessions')
     fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 'abc123.json'), JSON.stringify({
-      record: { rows: { title: { val: '整理费用面板' } } },
-    }), 'utf8')
+    fs.writeFileSync(
+      path.join(dir, 'session-e6a89ed6-285a-4bc1-9baa-0ee6477e1ba5.json'),
+      JSON.stringify({ record: { rows: { title: { val: '整理费用面板' } } } }),
+      'utf8')
     const resolve = makeTitleResolver(home)
-    assert.equal(resolve('session-abc123'), '整理费用面板')
-    // 不带前缀也能取
-    assert.equal(resolve('abc123'), '整理费用面板')
+    assert.equal(resolve('session-e6a8'), '整理费用面板')
+    // 完整 id 也能命中（精确匹配）
+    assert.equal(resolve('session-e6a89ed6-285a-4bc1-9baa-0ee6477e1ba5'), '整理费用面板')
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }
@@ -82,13 +85,13 @@ test('makeTitleResolver 缓存命中后不再读盘', () => {
   try {
     const dir = path.join(home, 'storages', 'session_proj' + 'cache', 'sessions')
     fs.mkdirSync(dir, { recursive: true })
-    const f = path.join(dir, 'c1.json')
+    const f = path.join(dir, 'session-c1aa0000-1111-2222-3333-444455556666.json')
     fs.writeFileSync(f, JSON.stringify({ record: { rows: { title: { val: '第一次' } } } }), 'utf8')
     const resolve = makeTitleResolver(home)
-    assert.equal(resolve('c1'), '第一次')
+    assert.equal(resolve('session-c1aa'), '第一次')
     // 改磁盘内容，缓存应仍返回旧值（证明没重复读）
     fs.writeFileSync(f, JSON.stringify({ record: { rows: { title: { val: '第二次' } } } }), 'utf8')
-    assert.equal(resolve('c1'), '第一次')
+    assert.equal(resolve('session-c1aa'), '第一次')
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }
@@ -109,7 +112,7 @@ test('makeTitleResolver 从 zstd 日志兜底取标题', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dshct-title4-'))
   try {
     // 投影缓存不给，只有日志
-    const logDir = path.join(home, 'sessions', 'k1', 'sessA')
+    const logDir = path.join(home, 'sessions', 'k1', 'session-aaaa1111-2222-3333-4444-555566667777')
     fs.mkdirSync(logDir, { recursive: true })
     const frames = [
       JSON.stringify({ type: 'session/start', text: 'init' }) + '\n',
@@ -117,7 +120,7 @@ test('makeTitleResolver 从 zstd 日志兜底取标题', () => {
     ].map((s) => zlib.zstdCompressSync(Buffer.from(s, 'utf8')))
     fs.writeFileSync(path.join(logDir, 'session.v4.jsonl.zstd'), Buffer.concat(frames))
     const resolve = makeTitleResolver(home)
-    assert.equal(resolve('sessA'), '从日志里取到的标题')
+    assert.equal(resolve('session-aaaa'), '从日志里取到的标题')
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }
@@ -128,16 +131,16 @@ test('投影缓存优先于日志', () => {
   try {
     const dir = path.join(home, 'storages', 'session_proj' + 'cache', 'sessions')
     fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 's9.json'), JSON.stringify({
+    fs.writeFileSync(path.join(dir, 'session-s9aa1111-2222-3333-4444-555566667777.json'), JSON.stringify({
       record: { rows: { title: { val: '缓存里的标题' } } },
     }), 'utf8')
-    const logDir = path.join(home, 'sessions', 'k1', 's9')
+    const logDir = path.join(home, 'sessions', 'k1', 'session-s9aa1111-2222-3333-4444-555566667777')
     fs.mkdirSync(logDir, { recursive: true })
     fs.writeFileSync(path.join(logDir, 'session.v4.jsonl.zstd'),
       zlib.zstdCompressSync(Buffer.from(
         JSON.stringify({ type: 'user/message', text: '日志里的标题' }) + '\n', 'utf8')))
     const resolve = makeTitleResolver(home)
-    assert.equal(resolve('s9'), '缓存里的标题')
+    assert.equal(resolve('session-s9aa'), '缓存里的标题')
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }
