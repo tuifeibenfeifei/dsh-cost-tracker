@@ -2456,12 +2456,15 @@ window.__ModuleLoader__.load({
           ? h('div', { key: 'rows' }, shown.slice(0, 12).map((x) => h('div', {
               key: 'r' + x.session,
               style: {
-                display: 'flex', alignItems: 'baseline', gap: '10px',
-                padding: '5px 0',
+                display: 'flex', alignItems: 'center', gap: '12px',
+                padding: '6px 0',
                 borderBottom: '1px solid rgba(127,127,127,.12)',
                 fontSize: '12px',
+                minHeight: '36px',
+                boxSizing: 'border-box',
               },
             }, [
+              // 左：标题 + 会话标识（两行结构恒定，保证行高一致）
               h('div', {
                 key: 's',
                 style: { flex: '1 1 auto', minWidth: '0' },
@@ -2469,27 +2472,41 @@ window.__ModuleLoader__.load({
                 h('div', {
                   key: 't',
                   style: {
-                    fontSize: '12px', fontWeight: 600,
+                    fontSize: '12px', fontWeight: 600, lineHeight: '16px',
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   },
                   title: (x.title || x.session) + ' · ' + x.session,
                 }, x.title || x.session),
-                x.title
-                  ? h('div', {
-                      key: 'sub',
-                      className: 'dshctp-hint',
-                      style: {
-                        fontSize: '10px', fontFamily: 'ui-monospace,monospace',
-                        opacity: .65, overflow: 'hidden',
-                        textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                      },
-                    }, x.session)
-                  : null,
+                h('div', {
+                  key: 'sub',
+                  style: {
+                    fontSize: '10px', lineHeight: '13px',
+                    fontFamily: 'ui-monospace,monospace',
+                    opacity: x.title ? .55 : 0,
+                    overflow: 'hidden', textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    userSelect: 'none',
+                  },
+                }, x.title ? x.session : '\u00A0'),
               ]),
-              h('span', { key: 'c', style: { fontWeight: 700, flex: '0 0 auto' } },
-                pNum(x.credits) + ' 积分'),
-              h('span', { key: 't', className: 'dshctp-hint', style: { flex: '1 1 auto' } },
-                x.turns + ' 轮 · ' + Math.round(x.tokens / 1000) + 'k tokens'),
+              // 中：积分，固定宽度右对齐，数字成列
+              h('span', {
+                key: 'c',
+                style: {
+                  flex: '0 0 78px', textAlign: 'right',
+                  fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+                  whiteSpace: 'nowrap',
+                },
+              }, pNum(x.credits)),
+              // 右：轮数 · tokens，固定宽度右对齐
+              h('span', {
+                key: 'n',
+                className: 'dshctp-hint',
+                style: {
+                  flex: '0 0 118px', textAlign: 'right',
+                  fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+                },
+              }, x.turns + ' 轮 · ' + Math.round(x.tokens / 1000) + 'k'),
             ])))
           : null,
         shown.length > 12
