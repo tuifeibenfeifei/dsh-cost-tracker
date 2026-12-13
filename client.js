@@ -1423,13 +1423,13 @@ window.__ModuleLoader__.load({
               }
               if (text) toast = { key: 'turn-' + cur + '-' + Date.now(), text, kind }
 
-              // ---- 阈值告警（v0.7.3 P2）----
-              // 只在「本轮消耗」气泡已经存在时追加一行，不另开气泡：
-              // 告警是「这一轮花超了」的补充说明，跟本轮消耗同生共死是合理语义，
-              // 也避免再多一类弹窗（用户已要求界面简化）。
+              // ---- 阈值告警（v0.7.9 改为独立气泡）----
+              // v0.7.3~v0.7.7 时告警是「附加在本轮消耗气泡上」的一行。
+              // 使用者 2026-12-13 要求关掉常规每轮气泡、只留异常提示，
+              // 所以这里必须反过来：告警自己成一个 toast，不再依赖 toast 存在。
               try {
                 const cfg = noticeShared && noticeShared.alertCfg
-                if (toast && cfg) {
+                if (cfg) {
                   const hits = []
                   const spent = Number(wb && wb.spent) || 0
                   const dayC = Number(j && j.day && j.day.workbuddyCredits) || 0
@@ -1453,10 +1453,19 @@ window.__ModuleLoader__.load({
                           delete noticeShared.alertedAt[k]
                         }
                       }
-                      // 不拼进 text：气泡是单行文本节点，\n 不会换行。
-                      // 改存结构化数组，由渲染层单独出一行（v0.7.7）。
-                      toast.warn = hits
-                      toast.kind = 'spent'
+                      // 独立气泡，不受 showSpent 控制。
+                      // 若这一轮已经有普通气泡（用户手动开了 showSpent），
+                      // 不覆盖它 —— 改为把告警挂在它上面，两种情况都不丢信息。
+                      if (toast) {
+                        toast.warn = hits
+                      } else {
+                        toast = {
+                          key: 'alert-' + cur + '-' + Date.now(),
+                          text: '本轮消耗异常',
+                          warn: hits,
+                          kind: 'alert',
+                        }
+                      }
                     }
                   }
                 }
@@ -1623,8 +1632,9 @@ window.__ModuleLoader__.load({
       const icon = advice.level === 'switch' ? '⚠ ' : '💡 '
       const nodes = [h('div', { key: 'adv', className: cls }, icon + advice.message)]
       if (noticeShared.toast && noticeAllowed(pref, noticeShared.toast.kind)) {
-        const tcls = noticeShared.toast.kind === 'spent' ? 'dshctn-tip warn'
-          : (noticeShared.toast.kind === 'free' ? 'dshctn-tip ok' : 'dshctn-tip bad')
+        const tk = noticeShared.toast.kind
+        const tcls = (tk === 'spent' || tk === 'alert') ? 'dshctn-tip warn'
+          : (tk === 'free' ? 'dshctn-tip ok' : 'dshctn-tip bad')
         const tw = noticeShared.toast.warn
         nodes.push(h('div', { key: noticeShared.toast.key, className: tcls },
           tw && tw.length
@@ -1653,6 +1663,8 @@ window.__ModuleLoader__.load({
 
     /** 气泡种类 → 图标 */
     function iconOf(kind) {
+      // alert 是 v0.7.9 新增的独立类型（超阈值告警），不受 showSpent 控制
+      if (kind === 'alert') return '⚠ '
       return kind === 'spent' ? '🧾 ' : (kind === 'free' ? '✓ '
         : (kind === 'pending' ? '⏳ ' : 'ℹ '))
     }
@@ -1758,7 +1770,7 @@ window.__ModuleLoader__.load({
         shown && !off && noticeAllowed(pref, shown.kind)
           ? h('div', {
               key: 'toast',
-              className: shown.kind === 'spent' ? 'dshctn-float spend'
+              className: (shown.kind === 'spent' || shown.kind === 'alert') ? 'dshctn-float spend'
                 : (shown.kind === 'free' ? 'dshctn-float free'
                   : (shown.kind === 'pending' ? 'dshctn-float pending' : 'dshctn-float info')),
               role: 'status',
@@ -2156,7 +2168,10 @@ window.__ModuleLoader__.load({
       //   showAdvice    关 —— 用户 2026-12-07 明确说「默认关闭」
       //   showFree      关 —— 免费轮次本来没花费，弹出来只是噪音
       //   showPending   开 —— 「扣减尚未入账」是异常告警，不该静默
-      showSpent: true,
+      // v0.7.9：默认关闭。使用者 2026-12-13 明确要求——
+      // 常规每轮气泡有延迟、多个对话同时完成会一起弹，不如只留异常告警。
+      // 想看的用户仍可在面板开关里打开。
+      showSpent: false,
       showAdvice: false,
       showFree: false,
       showPending: true,
@@ -2693,7 +2708,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       const items = [
-        { key: 'showSpent', label: '本回合消耗', desc: '每轮结束提示「本轮花了多少积分」' },
+        { key: 'showSpent', label: '本回合消耗', desc: '每轮结束提示「本轮花了多少积分」。默认关闭——超阈值告警不受此开关影响，始终提示' },
         { key: 'showAdvice', label: '省钱建议', desc: '「当前模型不是最省钱的」提醒' },
         { key: 'showFree', label: '免费提示', desc: '本轮不花钱时的提示' },
         { key: 'showPending', label: '等待入账', desc: '扣减尚未入账、稍后复查的提醒' },
