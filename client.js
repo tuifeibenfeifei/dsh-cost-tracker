@@ -2709,6 +2709,7 @@ window.__ModuleLoader__.load({
 
       const items = [
         { key: 'showSpent', label: '本回合消耗', desc: '每轮结束提示「本轮花了多少积分」。默认关闭——超阈值告警不受此开关影响，始终提示' },
+        { key: '_note', label: '', desc: '「本轮」数字取自 WorkBuddy 上游结算（准确）；「今天/本月」取自余额差（能覆盖其它客户端消耗），两者口径不同' },
         { key: 'showAdvice', label: '省钱建议', desc: '「当前模型不是最省钱的」提醒' },
         { key: 'showFree', label: '免费提示', desc: '本轮不花钱时的提示' },
         { key: 'showPending', label: '等待入账', desc: '扣减尚未入账、稍后复查的提醒' },
