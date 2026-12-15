@@ -1437,7 +1437,8 @@ window.__ModuleLoader__.load({
                   const t1 = Number(cfg.turnCredits) || 0
                   const t2 = Number(cfg.dayCredits) || 0
                   const t3 = Number(cfg.monthCredits) || 0
-                  if (t1 > 0 && spent > t1) hits.push('单轮超 ' + pNum(t1))
+                  // 单轮超阈值已改由服务端队列（v0.8.5）负责，这里不再判，
+                  // 否则同一轮会弹两次。日/月阈值仍在此处判断。
                   if (t2 > 0 && dayC > t2) hits.push('今天超 ' + pNum(t2))
                   if (t3 > 0 && monC > t3) hits.push('本月超 ' + pNum(t3))
                   if (hits.length) {
@@ -1471,6 +1472,34 @@ window.__ModuleLoader__.load({
                 }
               } catch { /* 告警失败不影响正常气泡 */ }
             }
+            // ---- 服务端告警队列（v0.8.5）----
+            // 不再用「poll 时 lastTurn 变了」判断超阈值：多会话并发时
+            // lastTurn 只取 turns 最后一个元素，高消耗轮次会在 8s 间隔内被
+            // 别的会话覆盖（实测 2026-12-15：44.61 / 10.66 都没弹）。
+            // 服务端在 finalizeTurn 那时就入队，这里取一条、弹、回执。
+            try {
+              const pa = Array.isArray(j.pendingAlerts) ? j.pendingAlerts : []
+              if (pa.length) {
+                const a = pa[0]
+                const lim = Number(a.limit) || 0
+                const amt = Number(a.spent) || 0
+                toast = {
+                  key: 'alert-' + String(a.id),
+                  text: '本轮消耗异常',
+                  warn: ['单轮超 ' + pNum(lim) + '（本轮 ' + pNum(amt) + ' 积分）'],
+                  kind: 'alert',
+                }
+                diag.alertQueued = pa.length
+                try {
+                  fetch('/cost-tracker/alerts/ack', {
+                    method: 'POST',
+                    headers: { accept: 'application/json', 'content-type': 'application/json' },
+                    body: JSON.stringify({ ids: [a.id] }),
+                  }).catch(() => {})
+                } catch { /* 回执失败：下次 poll 还会看到这条，但 key 相同不会重复弹 */ }
+              }
+            } catch { /* 队列失败不影响正常气泡 */ }
+
             // 提示音：只在**真要弹气泡**时响一次。
             // 放在这里而不是组件里，是因为这里是唯一确定「有新回合」的位置，
             // 组件重渲染会被去重逻辑影响，容易漏响或多响。
