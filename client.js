@@ -895,6 +895,8 @@ window.__ModuleLoader__.load({
       // 超阈值告警（v0.8.7）：比 spend 更重的红橙，带发光边框，
       // 与「普通消耗」区分开——用户说之前「颜色不够突出」。
       '.dshctn-float.alert{',
+      '  display:flex;flex-direction:column;gap:0;align-items:stretch;',
+      '  width:100%;box-sizing:border-box;',
       '  background:linear-gradient(135deg,rgba(150,28,22,.97),rgba(120,40,10,.97));',
       '  border-color:rgba(255,170,90,.95);',
       '  border-left-color:#ff7a45;',
@@ -1822,8 +1824,16 @@ window.__ModuleLoader__.load({
           pointerEvents: 'none',
           // 限制整叠气泡的最大宽度：子气泡 width:100% 会撑满这个容器，
           // 没有上限时会占满半个屏幕。
-          maxWidth: ((pref.custom || {}).width > 0 ? (pref.custom || {}).width
-            : (pref.size === 'large' ? 420 : pref.size === 'small' ? 220 : 300)),
+          // ⚠️ 告警要给足宽度（22px 大字 + 会话标题需要空间），
+          // 且 maxWidth 用 min(...) 限制在视口内，避免窄窗口下溢出。
+          maxWidth: (() => {
+            const isAlert = !!(noticeShared && noticeShared.toast
+              && noticeShared.toast.kind === 'alert')
+            const base = (pref.custom || {}).width > 0 ? (pref.custom || {}).width
+              : (pref.size === 'large' ? 420 : pref.size === 'small' ? 220 : 300)
+            const want = isAlert ? Math.max(base, 340) : base
+            return 'min(' + want + 'px, calc(100vw - 24px))'
+          })(),
         },
       }, [
         // ① 本轮消耗气泡（按时长自动消失，也可手动关闭）
@@ -1838,26 +1848,38 @@ window.__ModuleLoader__.load({
                   : (shown.kind === 'free' ? 'dshctn-float free'
                     : (shown.kind === 'pending' ? 'dshctn-float pending' : 'dshctn-float info'))),
               role: 'status',
-              style: { ...childStyle, flexDirection: 'column', alignItems: 'stretch', pointerEvents: 'auto' },
+              style: {
+                ...childStyle,
+                flexDirection: 'column', alignItems: 'stretch', pointerEvents: 'auto',
+                // 告警块（v0.8.8）：子气泡继承了 toastStyle 的 maxWidth(300px)，
+                // 20px 大字 + 会话名 + 徽标放不下会被挤压错位。放宽到 100%，
+                // 由父容器 maxWidth（已按视口 min() 限制）兜底。
+                ...(shown.kind === 'alert' ? { maxWidth: '100%', width: '100%' } : {}),
+              },
             }, [
               h('div', { key: 'main', style: { display: 'flex', alignItems: 'flex-start', gap: '6px' } }, [
                 h('div', { key: 'txt', style: { flex: 1, minWidth: 0 } }, [
                   // ⚠️ 告警（kind='alert'）单独排版：标题大字 + 数值行 + 说明行。
                   // 以前和其他气泡一样只有一行小字，用户说「太草率」。
                   shown.kind === 'alert'
-                    ? h('div', { key: 'a' }, [
+                    ? h('div', { key: 'a', style: { minWidth: 0, maxWidth: '100%' } }, [
+                        // 标题行：允许换行（窄气泡里「超阈值」徽标不会把整行撑出去）
                         h('div', { key: 't', style: { fontSize: '13px', fontWeight: 800,
-                          letterSpacing: '.2px', display: 'flex', alignItems: 'center', gap: '4px' } },
+                          letterSpacing: '.2px', display: 'flex', alignItems: 'center',
+                          flexWrap: 'wrap', rowGap: '2px', columnGap: '4px', minWidth: 0,
+                          whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: '18px' } },
                           ['⚠', h('span', { key: 'x' }, '本轮消耗异常'),
                             h('span', { key: 'b', className: 'dshctn-alert-badge' }, '超阈值')]),
                         (typeof shown.spent === 'number')
-                          ? h('div', { key: 'v', style: { marginTop: '4px', fontSize: '22px',
-                              fontWeight: 800, lineHeight: '26px', fontVariantNumeric: 'tabular-nums' } },
+                          ? h('div', { key: 'v', style: { marginTop: '4px', fontSize: '20px',
+                              fontWeight: 800, lineHeight: '24px', fontVariantNumeric: 'tabular-nums',
+                              whiteSpace: 'nowrap', minWidth: 0 } },
                               pNum(shown.spent) + ' 积分')
                           : null,
                         (typeof shown.limit === 'number')
                           ? h('div', { key: 'l', style: { marginTop: '2px', fontSize: '11px',
-                              opacity: .9, fontVariantNumeric: 'tabular-nums' } },
+                              opacity: .9, fontVariantNumeric: 'tabular-nums',
+                              whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: '15px' } },
                               '阈值 ' + pNum(shown.limit) + ' 积分'
                               + (typeof shown.spent === 'number'
                                 ? ' · 超出 ' + pNum(Math.max(0, shown.spent - shown.limit)) : ''))
@@ -1865,7 +1887,8 @@ window.__ModuleLoader__.load({
                         shown.sessionTitle
                           ? h('div', { key: 's', style: { marginTop: '4px', fontSize: '11px',
                               opacity: .92, whiteSpace: 'normal', wordBreak: 'break-word',
-                              lineHeight: '15px' } },
+                              overflowWrap: 'anywhere', lineHeight: '15px', maxHeight: '30px',
+                              overflow: 'hidden' } },
                               '会话：' + shown.sessionTitle)
                           : null,
                       ])
