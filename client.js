@@ -892,6 +892,19 @@ window.__ModuleLoader__.load({
       '  border-color:rgba(248,113,113,.8);',
       '  border-left-color:#f87171;',
       '  color:#fee2e2}',
+      // 超阈值告警（v0.8.7）：比 spend 更重的红橙，带发光边框，
+      // 与「普通消耗」区分开——用户说之前「颜色不够突出」。
+      '.dshctn-float.alert{',
+      '  background:linear-gradient(135deg,rgba(150,28,22,.97),rgba(120,40,10,.97));',
+      '  border-color:rgba(255,170,90,.95);',
+      '  border-left-color:#ff7a45;',
+      '  border-left-width:6px;',
+      '  color:#fff1e6;',
+      '  box-shadow:0 0 0 1px rgba(255,122,69,.35),0 10px 30px rgba(255,90,40,.35)}',
+      '  .dshctn-float.alert .dshctn-alert-badge{',
+      '  display:inline-block;padding:1px 6px;border-radius:4px;',
+      '  background:rgba(255,122,69,.28);font-size:10px;font-weight:800;',
+      '  letter-spacing:.4px}',
       // 普通信息
       '.dshctn-float.info{',
       '  background:rgba(31,36,48,.95);',
@@ -1483,10 +1496,21 @@ window.__ModuleLoader__.load({
                 const a = pa[0]
                 const lim = Number(a.limit) || 0
                 const amt = Number(a.spent) || 0
+                const who = String(a.sessionTitle || '').trim()
+                  || ('会话 ' + String(a.sessionId || '').slice(0, 8))
                 toast = {
                   key: 'alert-' + String(a.id),
                   text: '本轮消耗异常',
-                  warn: ['单轮超 ' + pNum(lim) + '（本轮 ' + pNum(amt) + ' 积分）'],
+                  // 主信息：本轮多少 / 阈值多少 / 超出多少；哪句对话
+                  spent: amt,
+                  limit: lim,
+                  sessionTitle: who,
+                  turn: a.turn,
+                  warn: [
+                    '哪句对话：' + who,
+                    '本轮 ' + pNum(amt) + ' 积分 · 阈值 ' + pNum(lim)
+                      + ' · 超出 ' + pNum(Math.max(0, amt - lim)),
+                  ],
                   kind: 'alert',
                 }
                 diag.alertQueued = pa.length
@@ -1809,27 +1833,56 @@ window.__ModuleLoader__.load({
         shown && !off && noticeAllowed(pref, shown.kind)
           ? h('div', {
               key: 'toast',
-              className: (shown.kind === 'spent' || shown.kind === 'alert') ? 'dshctn-float spend'
-                : (shown.kind === 'free' ? 'dshctn-float free'
-                  : (shown.kind === 'pending' ? 'dshctn-float pending' : 'dshctn-float info')),
+              className: (shown.kind === 'alert') ? 'dshctn-float alert'
+                : (shown.kind === 'spent' ? 'dshctn-float spend'
+                  : (shown.kind === 'free' ? 'dshctn-float free'
+                    : (shown.kind === 'pending' ? 'dshctn-float pending' : 'dshctn-float info'))),
               role: 'status',
               style: { ...childStyle, flexDirection: 'column', alignItems: 'stretch', pointerEvents: 'auto' },
             }, [
               h('div', { key: 'main', style: { display: 'flex', alignItems: 'flex-start', gap: '6px' } }, [
                 h('div', { key: 'txt', style: { flex: 1, minWidth: 0 } }, [
-                  // 不做 nowrap+ellipsis（v0.7.8）：气泡自身有 maxWidth，
-                  // 文字一长就被截成「…」比换行更糟。改为正常折行。
-                  h('div', { key: 'm', style: { whiteSpace: 'normal', wordBreak: 'break-word' } },
-                    iconOf(shown.kind) + shown.text),
-                  // 超阈值单独一行，右对齐小字，不跟主句挤在一起
-                  (shown.warn && shown.warn.length)
-                    ? h('div', {
-                        key: 'w',
-                        style: { marginTop: '3px', fontSize: '11px', opacity: .85,
-                          fontVariantNumeric: 'tabular-nums', whiteSpace: 'normal',
-                          wordBreak: 'break-word', lineHeight: '15px' },
-                      }, '⚠ ' + shown.warn.join('   '))
-                    : null,
+                  // ⚠️ 告警（kind='alert'）单独排版：标题大字 + 数值行 + 说明行。
+                  // 以前和其他气泡一样只有一行小字，用户说「太草率」。
+                  shown.kind === 'alert'
+                    ? h('div', { key: 'a' }, [
+                        h('div', { key: 't', style: { fontSize: '13px', fontWeight: 800,
+                          letterSpacing: '.2px', display: 'flex', alignItems: 'center', gap: '4px' } },
+                          ['⚠', h('span', { key: 'x' }, '本轮消耗异常'),
+                            h('span', { key: 'b', className: 'dshctn-alert-badge' }, '超阈值')]),
+                        (typeof shown.spent === 'number')
+                          ? h('div', { key: 'v', style: { marginTop: '4px', fontSize: '22px',
+                              fontWeight: 800, lineHeight: '26px', fontVariantNumeric: 'tabular-nums' } },
+                              pNum(shown.spent) + ' 积分')
+                          : null,
+                        (typeof shown.limit === 'number')
+                          ? h('div', { key: 'l', style: { marginTop: '2px', fontSize: '11px',
+                              opacity: .9, fontVariantNumeric: 'tabular-nums' } },
+                              '阈值 ' + pNum(shown.limit) + ' 积分'
+                              + (typeof shown.spent === 'number'
+                                ? ' · 超出 ' + pNum(Math.max(0, shown.spent - shown.limit)) : ''))
+                          : null,
+                        shown.sessionTitle
+                          ? h('div', { key: 's', style: { marginTop: '4px', fontSize: '11px',
+                              opacity: .92, whiteSpace: 'normal', wordBreak: 'break-word',
+                              lineHeight: '15px' } },
+                              '会话：' + shown.sessionTitle)
+                          : null,
+                      ])
+                    : [
+                        // 不做 nowrap+ellipsis（v0.7.8）：气泡自身有 maxWidth，
+                        // 文字一长就被截成「…」比换行更糟。改为正常折行。
+                        h('div', { key: 'm', style: { whiteSpace: 'normal', wordBreak: 'break-word' } },
+                          iconOf(shown.kind) + shown.text),
+                        (shown.warn && shown.warn.length)
+                          ? h('div', {
+                              key: 'w',
+                              style: { marginTop: '3px', fontSize: '11px', opacity: .85,
+                                fontVariantNumeric: 'tabular-nums', whiteSpace: 'normal',
+                                wordBreak: 'break-word', lineHeight: '15px' },
+                            }, '⚠ ' + shown.warn.join('   '))
+                          : null,
+                      ],
                 ]),
                 h('button', {
                   key: 'close',
