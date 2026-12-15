@@ -1831,8 +1831,10 @@ window.__ModuleLoader__.load({
               && noticeShared.toast.kind === 'alert')
             const base = (pref.custom || {}).width > 0 ? (pref.custom || {}).width
               : (pref.size === 'large' ? 420 : pref.size === 'small' ? 220 : 300)
-            const want = isAlert ? Math.max(base, 340) : base
-            return 'min(' + want + 'px, calc(100vw - 24px))'
+            // 告警给足信息，但不再强拉到 340：小窗口下会挡住对话正文。
+            const want = isAlert ? Math.min(Math.max(base, 280), 320) : base
+            // 视口约束：不超过窗口，也不超过 45vw（窄窗口下别占半屏）
+            return 'min(' + want + 'px, calc(100vw - 24px), 45vw)'
           })(),
         },
       }, [
@@ -2266,7 +2268,10 @@ window.__ModuleLoader__.load({
      */
     const TOAST_PREF_KEY = 'dsh-cost-tracker:toast-pref'
     const TOAST_PREF_DEFAULT = {
-      position: 'left',   // left | top-right | bottom-right | top-center | custom
+      // v0.8.9：默认从 'left' 改 'top-right'。
+      // 旧的 left 定位是 left:272px + top:50%，正好压在对话正文区正中，
+      // 用户 2026-12-15 反馈「弹窗遮挡对话内容」。右上角贴近边缘，不挡正文。
+      position: 'top-right',   // left | top-right | bottom-right | top-center | custom
       size: 'normal',     // small | normal | large | custom
       durationMs: 6000,   // 停留时长
       // 自定义模式：位置（px，距视口左上）与宽高（px）
@@ -2370,7 +2375,12 @@ window.__ModuleLoader__.load({
         if (raw) {
           const o = JSON.parse(raw)
           if (o && typeof o === 'object') {
-            if (typeof o.position === 'string') v.position = o.position
+            if (typeof o.position === 'string') {
+              // 旧默认 left = 屏幕中间压正文，是遮挡的根源。
+              // 没在 UI 里提供「left」可选（只有拖动自定义），
+              // 所以这里直接把旧的 left 迁移成 top-right。
+              v.position = o.position === 'left' ? 'top-right' : o.position
+            }
             if (typeof o.size === 'string') v.size = o.size
             if (Number(o.durationMs) >= 0) v.durationMs = Number(o.durationMs)
             if (typeof o.autoFit === 'boolean') v.autoFit = o.autoFit
