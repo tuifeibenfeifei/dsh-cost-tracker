@@ -1526,10 +1526,31 @@ window.__ModuleLoader__.load({
               }
             } catch { /* 队列失败不影响正常气泡 */ }
 
-            // 提示音：只在**真要弹气泡**时响一次。
-            // 放在这里而不是组件里，是因为这里是唯一确定「有新回合」的位置，
-            // 组件重渲染会被去重逻辑影响，容易漏响或多响。
-            if (toast) { try { playNoticeSound(readToastPref()) } catch { /* 忽略 */ } }
+            // 提示音（v0.9.0）：不再按 turn 响——一个会话 N 轮会响 N 次。
+            // 改由服务端在「会话真正完成（含子智能体）」时入队 chimes，
+            // 下面 poll 取一次响一声并 ack。
+            // ---- 会话完成提示音队列（v0.9.0）----
+            // 服务端在会话树（主+子智能体）全部 idle 后入队一次；
+            // 这里每次 poll 取走并 ack，同一会话只响一声。
+            try {
+              pFetch('/cost-tracker/chimes').then((cj) => {
+                if (!cj || !cj.ok || !Array.isArray(cj.chimes) || !cj.chimes.length) return
+                const c = cj.chimes[0]
+                // 提示音开关：默认关；用户开了才响（与设置面板一致）
+                const pref = readToastPref()
+                if (pref.soundOn === true) {
+                  try { playNoticeSound({ ...pref, soundOn: true }) } catch { /* 忽略 */ }
+                }
+                try {
+                  fetch('/cost-tracker/chimes/ack', {
+                    method: 'POST',
+                    headers: { accept: 'application/json', 'content-type': 'application/json' },
+                    body: JSON.stringify({ ids: [String(c.id)] }),
+                  }).catch(() => {})
+                } catch { /* 回执失败下次还会看到，但 key 相同不重复 */ }
+              }).catch(() => {})
+            } catch { /* 提示音队列失败不影响主流程 */ }
+
             // ⚠️ 必须用「合并」而不是「替换」：这里以前直接赋新对象，
             // 把 alertCfg / alertedAt / alertCfgAt / advice 全丢了。
             // 结果：下一次 poll 时 noticeShared.alertCfg === undefined，
