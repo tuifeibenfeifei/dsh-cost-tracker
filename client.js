@@ -2614,7 +2614,12 @@ window.__ModuleLoader__.load({
           .then((j) => { if (j && j.ok) setProbe(j.probe || null) })
           .catch(() => {})
       }, [])
-      useEffect(() => { load() }, [load])
+      useEffect(() => {
+        load()
+        // v1.0.2：60s 读一次本插件缓存（不碰上游），让服务端到期自动重测的结果及时显示
+        const t = setInterval(load, 60000)
+        return () => clearInterval(t)
+      }, [load])
 
       const retest = useCallback(() => {
         if (busy) return
@@ -2771,7 +2776,7 @@ window.__ModuleLoader__.load({
           : null,
         // 口径说明
         h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '12px' } },
-          '口径：点一次「一键重测」实测全量账号 × 实时免费模型，之后按恢复时间自动推算，不再打接口；要重新确认再点重测。'),
+          '口径：点一次「一键重测」实测全量账号 × 实时免费模型；恢复时刻到点自动单格确认一次（额度用尽等异常会即时更新），其余时间按恢复时间推算，不轮询。'),
       ])
     }
 
