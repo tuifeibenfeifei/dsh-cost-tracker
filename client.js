@@ -1370,6 +1370,9 @@ window.__ModuleLoader__.load({
      */
     let noticeShared = null
     const noticeListeners = new Set()
+    // v1.0.3：当前打开的会话 id（由 conversation.input.dock 的 slot inject 提供）。
+    // 只有「当前会话」的完成提示音才响，后台自动会话（角色/中间人）不响。
+    let openConversationId = ''
     function subscribeNotices(fn) { noticeListeners.add(fn); return () => noticeListeners.delete(fn) }
     function notifyNotices() { noticeListeners.forEach((fn) => fn()) }
 
@@ -1552,19 +1555,31 @@ window.__ModuleLoader__.load({
             try {
               pFetch('/cost-tracker/chimes').then((cj) => {
                 if (!cj || !cj.ok || !Array.isArray(cj.chimes) || !cj.chimes.length) return
-                const c = cj.chimes[0]
+                // v1.0.3：只响「当前打开的会话」的完成提示音；
+                // 后台自动会话（角色/中间人审查员等）不再打扰。
+                const open = openConversationId || ''
+                const match = open
+                  ? cj.chimes.find((c) => {
+                      const sid = String((c && c.sessionId) || '')
+                      return sid !== '' && (sid === open || open.indexOf(sid) === 0)
+                    })
+                  : null
                 // 提示音开关：默认关；用户开了才响（与设置面板一致）
                 const pref = readToastPref()
-                if (pref.soundOn === true) {
+                if (match && pref.soundOn === true) {
                   try { playNoticeSound({ ...pref, soundOn: true }) } catch { /* 忽略 */ }
                 }
-                try {
-                  fetch('/cost-tracker/chimes/ack', {
-                    method: 'POST',
-                    headers: { accept: 'application/json', 'content-type': 'application/json' },
-                    body: JSON.stringify({ ids: [String(c.id)] }),
-                  }).catch(() => {})
-                } catch { /* 回执失败下次还会看到，但 key 相同不重复 */ }
+                // 队列里所有项一并回执，避免没响的旧项一直堆在队列里
+                const ids = cj.chimes.map((c) => String((c && c.id) || '')).filter(Boolean)
+                if (ids.length) {
+                  try {
+                    fetch('/cost-tracker/chimes/ack', {
+                      method: 'POST',
+                      headers: { accept: 'application/json', 'content-type': 'application/json' },
+                      body: JSON.stringify({ ids }),
+                    }).catch(() => {})
+                  } catch { /* 回执失败下次还会看到，但 key 相同不重复 */ }
+                }
               }).catch(() => {})
             } catch { /* 提示音队列失败不影响主流程 */ }
 
@@ -1661,7 +1676,12 @@ window.__ModuleLoader__.load({
             id: 'dsh-cost-tracker-notice',
             order: 50,
             label: '费用提示',
-          }, () => h(CostDockLive, { subscribe }))
+            // v1.0.3：拿到当前打开的会话 id，用于只给当前会话响提示音
+            inject: (sessionId) => ({ sessionId }),
+          }, (slotProps) => h(CostDockLive, {
+            subscribe,
+            sessionId: (slotProps && slotProps.sessionId) || '',
+          }))
           diag.dock = 'registered'
           return off
         } catch (e) {
@@ -1719,6 +1739,14 @@ window.__ModuleLoader__.load({
           toastPrefListeners.delete(onPref)
         }
       }, [props.subscribe])
+      // v1.0.3：记录当前打开的会话 id（切换会话/离开会话时更新/清空）
+      useEffect(() => {
+        const sid = String(props.sessionId || '')
+        openConversationId = sid
+        return () => {
+          if (openConversationId === sid) openConversationId = ''
+        }
+      }, [props.sessionId])
       // ⚠️ 常驻条默认关闭。
       // 2026-10-22 用户明确表示：建议不该显示在输入框上方（「不是气泡
       // 该有的位置」）。建议已并入气泡显示，这里默认不渲染；
@@ -2762,7 +2790,8 @@ window.__ModuleLoader__.load({
                 ...models.map((m) => {
                   const cell = effectiveOf(r && r.cells && r.cells[m], nowTick)
                   const ok = cell.outcome === 'ok' || cell.outcome === 'recovered'
-                  const why = cell.outcome === 'ok' ? '' : friendlyWhy(cell, nowTick)
+                  const why = cell.outcome === 'ok' ? ''
+                    : ((cell.source === 'error' ? '报错推断 · ' : '') + friendlyWhy(cell, nowTick))
                   const full = String(cell.message || '')
                   return h('td', { key: 'c' + m, style: { textAlign: 'right' } },
                     h('div', null, [
