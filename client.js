@@ -854,10 +854,10 @@ window.__ModuleLoader__.load({
       '  border:1px solid rgba(45,138,95,.3)}',
       // 免费模型可用性表格（v0.9.3）：语义变量 + 非颜色标记（✓/✗）
       '.dshctp-fm{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}',
-      '.dshctp-fm th{text-align:left;font-size:12px;font-weight:600;',
+      '.dshctp-fm th{text-align:left;font-size:12px;font-weight:600;white-space:normal;word-break:break-word;',
       '  color:var(--dsw-alias-text-secondary,#98a2b3);',
       '  padding:0 0 8px;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47)}',
-      '.dshctp-fm td{padding:10px 0;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47);',
+      '.dshctp-fm td{padding:10px 0;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47);word-break:break-word;',
       '  vertical-align:middle}',
       '.dshctp-fm tr:last-child td{border-bottom:none}',
       '.dshctp-fm-ok{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;',
@@ -2623,9 +2623,24 @@ window.__ModuleLoader__.load({
       }, [busy])
 
       const rows = (probe && Array.isArray(probe.rows)) ? probe.rows : []
-      const modelId = (probe && probe.modelId) || '—'
-      const okCount = rows.filter((r) => r && r.result && r.result.outcome === 'ok').length
+      const models = (probe && Array.isArray(probe.models)) ? probe.models : []
+      const isNew = models.length > 0
       const stamp = probe && probe.at ? new Date(probe.at).toLocaleTimeString('zh-CN', { hour12: false }) : ''
+      // 旧缓存（v0.9.3 单模型结构）提示重测，不拿旧口径冒充新结果
+      const stale = !!(probe && !isNew && probe.modelId)
+
+      const outcomeText = (o) => {
+        switch (o) {
+          case 'ok': return '✓ 可用'
+          case 'rate-limited': return '✗ 被限流'
+          case 'not-allowed': return '✗ 不允许'
+          case 'credential-rejected': return '✗ 凭证失效'
+          case 'out-of-credit': return '✗ 积分耗尽'
+          case 'empty-response': return '✗ 无内容'
+          case 'unavailable': return '✗ 连不上'
+          default: return '✗ ' + String(o || '不可用')
+        }
+      }
 
       return h('div', { className: 'dshctp-card' }, [
         h('div', { key: 'hd', style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' } }, [
@@ -2636,55 +2651,70 @@ window.__ModuleLoader__.load({
             style: { marginLeft: 'auto', minHeight: '44px', minWidth: '96px' },
           }, busy ? '正在测…' : '⟳ 一键重测'),
         ]),
-        // 汇总行：一眼看「几个能用」
-        probe && rows.length
+        // 汇总行：每个免费模型一眼看清可用数
+        isNew && rows.length
           ? h('div', { key: 'sum', style: { fontSize: '13px', marginBottom: '12px' } },
-              modelId + ' 可用 ' + okCount + '/' + rows.length + (stamp ? ' · 测于 ' + stamp : ''))
+              models.map((m) => {
+                const ok = rows.filter((r) => r && r.cells && r.cells[m] && r.cells[m].outcome === 'ok').length
+                return m + ' ' + ok + '/' + rows.length
+              }).join(' · ') + (stamp ? ' · 测于 ' + stamp : ''))
           : null,
         // 首次使用 / 空状态
         !probe && !busy && !err
           ? h('div', { key: 'empty' }, [
               h('div', { key: 'e', className: 'dshctp-hint', style: { marginBottom: '12px' } },
-                '还没有探测结果。点「一键重测」测所有账号对免费模型的可用性。'),
+                '还没有探测结果。点「一键重测」自动识别全部账号与实时免费模型。'),
               h('button', { key: 'go', type: 'button', className: 'dshctp-btn primary', onClick: retest,
                 style: { minHeight: '44px', minWidth: '88px' } }, '立即测一次'),
             ])
           : null,
+        // 旧缓存提示
+        stale && !busy
+          ? h('div', { key: 'stale', className: 'dshctp-hint', style: { marginBottom: '12px' } },
+              '上次结果是旧口径（只看 HTTP 200），点「一键重测」换成真实内容校验。')
+          : null,
         // 加载中
         busy
-          ? h('div', { key: 'load', className: 'dshctp-hint' }, '正在测所有账号，请稍候…')
+          ? h('div', { key: 'load', className: 'dshctp-hint' }, '正在测全部账号 × 免费模型，请稍候…')
           : null,
         // 出错
         err
           ? h('div', { key: 'err', className: 'dshctp-tip bad' },
               '探测失败：' + err + '。请确认 WorkBuddy 连接插件正常，再点「一键重测」。')
           : null,
-        // 表格
-        rows.length
+        // 无免费模型
+        isNew && rows.length === 0
+          ? h('div', { key: 'none', className: 'dshctp-hint' },
+              probe.note || '当前没有可用的登录账号或 0 倍率免费模型。')
+          : null,
+        // 表格：一行一账号，N 列免费模型
+        isNew && rows.length
           ? h('table', { key: 'tb', className: 'dshctp-fm' }, [
               h('thead', { key: 'th' }, h('tr', null, [
                 h('th', { key: 'a' }, '账号'),
-                h('th', { key: 'm', style: { textAlign: 'right' } }, modelId),
+                ...models.map((m) => h('th', { key: 'm' + m, style: { textAlign: 'right' } }, m)),
               ])),
-              h('tbody', { key: 'tb2' }, rows.map((r, i) => {
-                const res = (r && r.result) || {}
-                const ok = res.outcome === 'ok'
-                const why = ok ? '' : String(res.message || res.outcome || '不可用')
-                return h('tr', { key: 'r' + (r && r.accountId || i) }, [
-                  h('td', { key: 'a' }, h('div', null, [
-                    h('div', { key: 'n', style: { fontWeight: 600 } }, r && r.accountName || '未命名'),
-                    why ? h('div', { key: 'w', className: 'dshctp-fm-why', title: why }, why.slice(0, 80)) : null,
-                  ])),
-                  h('td', { key: 's', style: { textAlign: 'right' } },
-                    h('span', { key: 'v', className: ok ? 'dshctp-fm-ok' : 'dshctp-fm-bad' },
-                      ok ? '✓ 可用' : '✗ ' + String(res.outcome || '不可用'))),
-                ])
-              })),
+              h('tbody', { key: 'tb2' }, rows.map((r, i) => h('tr', { key: 'r' + (r && r.accountId || i) }, [
+                h('td', { key: 'a' }, h('div', null,
+                  h('div', { key: 'n', style: { fontWeight: 600 } }, r && r.accountName || '未命名'))),
+                ...models.map((m) => {
+                  const cell = (r && r.cells && r.cells[m]) || {}
+                  const ok = cell.outcome === 'ok'
+                  const why = ok ? '' : String(cell.message || '')
+                  return h('td', { key: 'c' + m, style: { textAlign: 'right' } },
+                    h('div', null, [
+                      h('span', { key: 'v', className: ok ? 'dshctp-fm-ok' : 'dshctp-fm-bad' },
+                        outcomeText(cell.outcome)),
+                      why ? h('div', { key: 'w', className: 'dshctp-fm-why', title: why },
+                        why.length > 34 ? why.slice(0, 34) + '…' : why) : null,
+                    ]))
+                }),
+              ]))),
             ])
           : null,
-        // 口径说明（防止把「✓ 可用」当成模型级事实）
+        // 口径说明
         h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '12px' } },
-          '口径：探针发 25k input + 1 token，上游回 HTTP 200 即判可用；不代表长对话或带工具调用一定可用。'),
+          '口径：自动读全部登录账号与实时 0 倍率模型，发真实请求并校验 SSE 有内容产出；仅代表此刻，不代表长对话可用。'),
       ])
     }
 
