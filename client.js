@@ -2642,6 +2642,36 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /** 把上游长报错折成一句人话，完整原文留在 title 里（v0.9.8） */
+      const friendlyWhy = (cell) => {
+        const msg = String((cell && cell.message) || '')
+        const o = cell && cell.outcome
+        if (o === 'rate-limited') {
+          // 优先用结构化 resetAt；旧缓存或解析失败时从报错原文兜底提取
+          const parsed = /(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(msg)
+          const at = Number(cell.resetAt) || (parsed
+            ? new Date(+parsed[1], +parsed[2] - 1, +parsed[3], +parsed[4], +parsed[5], +(parsed[6] || 0)).getTime()
+            : 0)
+          if (at > 0) {
+            const d = new Date(at)
+            const now = new Date()
+            const sameDay = d.toDateString() === now.toDateString()
+            const clock = d.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })
+            const day = sameDay ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' '
+            const mins = Math.max(0, Math.round((at - Date.now()) / 60000))
+            const left = mins >= 60 ? '约 ' + Math.round(mins / 60) + ' 小时后' : mins + ' 分钟后'
+            return day + clock + ' 恢复（' + left + '）'
+          }
+          return '被限流，等恢复或换模型'
+        }
+        if (o === 'not-allowed') return '该账号类型不允许此模型'
+        if (o === 'credential-rejected') return '凭证失效，需重新登录'
+        if (o === 'out-of-credit') return '积分耗尽'
+        if (o === 'empty-response') return 'HTTP 200 但无内容'
+        if (o === 'unavailable') return '连不上上游'
+        return msg.length > 26 ? msg.slice(0, 26) + '…' : msg
+      }
+
       return h('div', { className: 'dshctp-card' }, [
         h('div', { key: 'hd', style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' } }, [
           h('h3', { key: 't', style: { margin: 0, fontSize: '16px', fontWeight: 700 } }, '免费模型可用性'),
@@ -2700,13 +2730,13 @@ window.__ModuleLoader__.load({
                 ...models.map((m) => {
                   const cell = (r && r.cells && r.cells[m]) || {}
                   const ok = cell.outcome === 'ok'
-                  const why = ok ? '' : String(cell.message || '')
+                  const why = ok ? '' : friendlyWhy(cell)
+                  const full = String(cell.message || '')
                   return h('td', { key: 'c' + m, style: { textAlign: 'right' } },
                     h('div', null, [
                       h('span', { key: 'v', className: ok ? 'dshctp-fm-ok' : 'dshctp-fm-bad' },
                         outcomeText(cell.outcome)),
-                      why ? h('div', { key: 'w', className: 'dshctp-fm-why', title: why },
-                        why.length > 34 ? why.slice(0, 34) + '…' : why) : null,
+                      why ? h('div', { key: 'w', className: 'dshctp-fm-why', title: full || why }, why) : null,
                     ]))
                 }),
               ]))),
