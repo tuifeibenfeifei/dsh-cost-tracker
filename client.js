@@ -1195,6 +1195,9 @@ window.__ModuleLoader__.load({
           ]),
         ]),
 
+        // ---- 免费模型可用性（v0.9.3；v0.9.6 前移，首屏可见）----
+        h(FreeModelsCard, { key: 'freemodels' }),
+
         // ---- 异常提示（有就显示在主区，不藏折叠区）----
         DEP_MISSING
           ? h('div', { key: 'dep', className: 'dshctp-tip bad' }, [
@@ -1221,9 +1224,6 @@ window.__ModuleLoader__.load({
 
         // ---- 按会话归因（v0.7.3）：回答「这个对话花了多少」----
         h(SessionCostCard, { key: 'bysession' }),
-
-        // ---- 免费模型可用性（v0.9.3）----
-        h(FreeModelsCard, { key: 'freemodels' }),
 
         // ---- 提示开关（用户主动要的，放主区）----
         h(NoticeSwitchesCard, { key: 'switches' }),
@@ -2631,9 +2631,9 @@ window.__ModuleLoader__.load({
         h('div', { key: 'hd', style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' } }, [
           h('h3', { key: 't', style: { margin: 0, fontSize: '16px', fontWeight: 700 } }, '免费模型可用性'),
           h('button', {
-            key: 're', type: 'button', className: 'dshctp-btn',
+            key: 're', type: 'button', className: 'dshctp-btn primary',
             disabled: busy, onClick: retest,
-            style: { marginLeft: 'auto', minHeight: '44px', minWidth: '88px' },
+            style: { marginLeft: 'auto', minHeight: '44px', minWidth: '96px' },
           }, busy ? '正在测…' : '⟳ 一键重测'),
         ]),
         // 汇总行：一眼看「几个能用」
