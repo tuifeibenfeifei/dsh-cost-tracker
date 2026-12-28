@@ -852,6 +852,20 @@ window.__ModuleLoader__.load({
       '  border:1px solid var(--dsw-alias-state-error-primary,rgba(217,45,32,.32))}',
       '.dshctn-tip.ok{background:rgba(30,107,72,.14);',
       '  border:1px solid rgba(45,138,95,.3)}',
+      // 免费模型可用性表格（v0.9.3）：语义变量 + 非颜色标记（✓/✗）
+      '.dshctp-fm{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}',
+      '.dshctp-fm th{text-align:left;font-size:12px;font-weight:600;',
+      '  color:var(--dsw-alias-text-secondary,#98a2b3);',
+      '  padding:0 0 8px;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47)}',
+      '.dshctp-fm td{padding:10px 0;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47);',
+      '  vertical-align:middle}',
+      '.dshctp-fm tr:last-child td{border-bottom:none}',
+      '.dshctp-fm-ok{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;',
+      '  color:var(--dsw-alias-state-success-primary,#34d399)}',
+      '.dshctp-fm-bad{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;',
+      '  color:var(--dsw-alias-state-error-primary,#f87171)}',
+      '.dshctp-fm-why{margin-top:2px;font-size:11px;line-height:1.5;',
+      '  color:var(--dsw-alias-text-secondary,#98a2b3)}',
       // 帧级气泡：位置/尺寸由 toastStyle() 以**内联样式**下发（用户可配），
       // 帧级气泡：位置/尺寸由 toastStyle() 以**内联样式**下发（用户可配），
       // 这里只留与位置无关的外观，避免两处 left/top 打架。
@@ -1207,6 +1221,9 @@ window.__ModuleLoader__.load({
 
         // ---- 按会话归因（v0.7.3）：回答「这个对话花了多少」----
         h(SessionCostCard, { key: 'bysession' }),
+
+        // ---- 免费模型可用性（v0.9.3）----
+        h(FreeModelsCard, { key: 'freemodels' }),
 
         // ---- 提示开关（用户主动要的，放主区）----
         h(NoticeSwitchesCard, { key: 'switches' }),
@@ -2575,6 +2592,102 @@ window.__ModuleLoader__.load({
     }
 
     /** 设置区：位置 / 尺寸 / 停留时长，含自定义坐标与宽高 */
+    /**
+     * 免费模型可用性卡片（v0.9.3）。
+     * 一键 POST /cost-tracker/free-models，拿到 workbuddy-connect 池里
+     * 所有账号对当前 0 倍率免费模型的真实探针结果（紧凑表格，一行一账号）。
+     * 重点：哪些账号能用——绿/红 + ✓/✗ 双重标记，不单靠颜色。
+     */
+    function FreeModelsCard() {
+      const [probe, setProbe] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [err, setErr] = useState('')
+
+      const load = useCallback(() => {
+        pFetch('/cost-tracker/free-models')
+          .then((j) => { if (j && j.ok) setProbe(j.probe || null) })
+          .catch(() => {})
+      }, [])
+      useEffect(() => { load() }, [load])
+
+      const retest = useCallback(() => {
+        if (busy) return
+        setBusy(true); setErr('')
+        pFetch('/cost-tracker/free-models', { method: 'POST' })
+          .then((j) => {
+            if (j && j.ok) { setProbe(j); setErr('') }
+            else setErr((j && j.error) || '重测失败')
+          })
+          .catch((e) => setErr(String((e && e.message) || e)))
+          .finally(() => setBusy(false))
+      }, [busy])
+
+      const rows = (probe && Array.isArray(probe.rows)) ? probe.rows : []
+      const modelId = (probe && probe.modelId) || '—'
+      const okCount = rows.filter((r) => r && r.result && r.result.outcome === 'ok').length
+      const stamp = probe && probe.at ? new Date(probe.at).toLocaleTimeString('zh-CN', { hour12: false }) : ''
+
+      return h('div', { className: 'dshctp-card' }, [
+        h('div', { key: 'hd', style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' } }, [
+          h('h3', { key: 't', style: { margin: 0, fontSize: '16px', fontWeight: 700 } }, '免费模型可用性'),
+          h('button', {
+            key: 're', type: 'button', className: 'dshctp-btn',
+            disabled: busy, onClick: retest,
+            style: { marginLeft: 'auto', minHeight: '44px', minWidth: '88px' },
+          }, busy ? '正在测…' : '⟳ 一键重测'),
+        ]),
+        // 汇总行：一眼看「几个能用」
+        probe && rows.length
+          ? h('div', { key: 'sum', style: { fontSize: '13px', marginBottom: '12px' } },
+              modelId + ' 可用 ' + okCount + '/' + rows.length + (stamp ? ' · 测于 ' + stamp : ''))
+          : null,
+        // 首次使用 / 空状态
+        !probe && !busy && !err
+          ? h('div', { key: 'empty' }, [
+              h('div', { key: 'e', className: 'dshctp-hint', style: { marginBottom: '12px' } },
+                '还没有探测结果。点「一键重测」测所有账号对免费模型的可用性。'),
+              h('button', { key: 'go', type: 'button', className: 'dshctp-btn primary', onClick: retest,
+                style: { minHeight: '44px', minWidth: '88px' } }, '立即测一次'),
+            ])
+          : null,
+        // 加载中
+        busy
+          ? h('div', { key: 'load', className: 'dshctp-hint' }, '正在测所有账号，请稍候…')
+          : null,
+        // 出错
+        err
+          ? h('div', { key: 'err', className: 'dshctp-tip bad' },
+              '探测失败：' + err + '。请确认 WorkBuddy 连接插件正常，再点「一键重测」。')
+          : null,
+        // 表格
+        rows.length
+          ? h('table', { key: 'tb', className: 'dshctp-fm' }, [
+              h('thead', { key: 'th' }, h('tr', null, [
+                h('th', { key: 'a' }, '账号'),
+                h('th', { key: 'm', style: { textAlign: 'right' } }, modelId),
+              ])),
+              h('tbody', { key: 'tb2' }, rows.map((r, i) => {
+                const res = (r && r.result) || {}
+                const ok = res.outcome === 'ok'
+                const why = ok ? '' : String(res.message || res.outcome || '不可用')
+                return h('tr', { key: 'r' + (r && r.accountId || i) }, [
+                  h('td', { key: 'a' }, h('div', null, [
+                    h('div', { key: 'n', style: { fontWeight: 600 } }, r && r.accountName || '未命名'),
+                    why ? h('div', { key: 'w', className: 'dshctp-fm-why', title: why }, why.slice(0, 80)) : null,
+                  ])),
+                  h('td', { key: 's', style: { textAlign: 'right' } },
+                    h('span', { key: 'v', className: ok ? 'dshctp-fm-ok' : 'dshctp-fm-bad' },
+                      ok ? '✓ 可用' : '✗ ' + String(res.outcome || '不可用'))),
+                ])
+              })),
+            ])
+          : null,
+        // 口径说明（防止把「✓ 可用」当成模型级事实）
+        h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '12px' } },
+          '口径：探针发 25k input + 1 token，上游回 HTTP 200 即判可用；不代表长对话或带工具调用一定可用。'),
+      ])
+    }
+
     /**
      * 按会话归因卡片（v0.7.3 P2）。
      *
