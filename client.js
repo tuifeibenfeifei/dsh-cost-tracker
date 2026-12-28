@@ -2602,6 +2602,12 @@ window.__ModuleLoader__.load({
       const [probe, setProbe] = useState(null)
       const [busy, setBusy] = useState(false)
       const [err, setErr] = useState('')
+      // v1.0.1：纯本地时钟，每 30 秒重算推算状态，不调任何接口
+      const [nowTick, setNowTick] = useState(() => Date.now())
+      useEffect(() => {
+        const t = setInterval(() => setNowTick(Date.now()), 30000)
+        return () => clearInterval(t)
+      }, [])
 
       const load = useCallback(() => {
         pFetch('/cost-tracker/free-models')
@@ -2629,9 +2635,27 @@ window.__ModuleLoader__.load({
       // 旧缓存（v0.9.3 单模型结构）提示重测，不拿旧口径冒充新结果
       const stale = !!(probe && !isNew && probe.modelId)
 
+      /** 从结构化 resetAt 或报错原文提取恢复时刻（ms） */
+      const resetAtOf = (cell) => {
+        const msg = String((cell && cell.message) || '')
+        const parsed = /(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(msg)
+        return Number(cell && cell.resetAt) || (parsed
+          ? new Date(+parsed[1], +parsed[2] - 1, +parsed[3], +parsed[4], +parsed[5], +(parsed[6] || 0)).getTime()
+          : 0)
+      }
+      /** 按当前时间推算：限流已过恢复时刻 → 应已恢复（推算），不再打接口 */
+      const effectiveOf = (cell, now) => {
+        if (cell && cell.outcome === 'rate-limited') {
+          const at = resetAtOf(cell)
+          if (at > 0 && at <= now) return { ...cell, outcome: 'recovered', recoveredAt: at }
+        }
+        return cell || {}
+      }
+
       const outcomeText = (o) => {
         switch (o) {
           case 'ok': return '✓ 可用'
+          case 'recovered': return '✓ 应已恢复（推算）'
           case 'rate-limited': return '✗ 被限流'
           case 'not-allowed': return '✗ 不允许'
           case 'credential-rejected': return '✗ 凭证失效'
@@ -2642,23 +2666,23 @@ window.__ModuleLoader__.load({
         }
       }
 
-      /** 把上游长报错折成一句人话，完整原文留在 title 里（v0.9.8） */
-      const friendlyWhy = (cell) => {
+      /** 把上游长报错折成一句人话，完整原文留在 title 里（v0.9.8 / v1.0.1） */
+      const friendlyWhy = (cell, now) => {
         const msg = String((cell && cell.message) || '')
         const o = cell && cell.outcome
+        if (o === 'recovered') {
+          const at = Number(cell.recoveredAt) || 0
+          return at > 0 ? '原 ' + new Date(at).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })
+            + ' 到期 · 测于 ' + stamp : '按恢复时间推算'
+        }
         if (o === 'rate-limited') {
-          // 优先用结构化 resetAt；旧缓存或解析失败时从报错原文兜底提取
-          const parsed = /(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(msg)
-          const at = Number(cell.resetAt) || (parsed
-            ? new Date(+parsed[1], +parsed[2] - 1, +parsed[3], +parsed[4], +parsed[5], +(parsed[6] || 0)).getTime()
-            : 0)
+          const at = resetAtOf(cell)
           if (at > 0) {
             const d = new Date(at)
-            const now = new Date()
-            const sameDay = d.toDateString() === now.toDateString()
+            const sameDay = d.toDateString() === new Date(now).toDateString()
             const clock = d.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })
             const day = sameDay ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' '
-            const mins = Math.max(0, Math.round((at - Date.now()) / 60000))
+            const mins = Math.max(0, Math.round((at - now) / 60000))
             const left = mins >= 60 ? '约 ' + Math.round(mins / 60) + ' 小时后' : mins + ' 分钟后'
             return day + clock + ' 恢复（' + left + '）'
           }
@@ -2685,7 +2709,10 @@ window.__ModuleLoader__.load({
         isNew && rows.length
           ? h('div', { key: 'sum', style: { fontSize: '13px', marginBottom: '12px' } },
               models.map((m) => {
-                const ok = rows.filter((r) => r && r.cells && r.cells[m] && r.cells[m].outcome === 'ok').length
+                const ok = rows.filter((r) => {
+                  const e = effectiveOf(r && r.cells && r.cells[m], nowTick).outcome
+                  return e === 'ok' || e === 'recovered'
+                }).length
                 return m + ' ' + ok + '/' + rows.length
               }).join(' · ') + (stamp ? ' · 测于 ' + stamp : ''))
           : null,
@@ -2728,9 +2755,9 @@ window.__ModuleLoader__.load({
                 h('td', { key: 'a' }, h('div', null,
                   h('div', { key: 'n', style: { fontWeight: 600 } }, r && r.accountName || '未命名'))),
                 ...models.map((m) => {
-                  const cell = (r && r.cells && r.cells[m]) || {}
-                  const ok = cell.outcome === 'ok'
-                  const why = ok ? '' : friendlyWhy(cell)
+                  const cell = effectiveOf(r && r.cells && r.cells[m], nowTick)
+                  const ok = cell.outcome === 'ok' || cell.outcome === 'recovered'
+                  const why = cell.outcome === 'ok' ? '' : friendlyWhy(cell, nowTick)
                   const full = String(cell.message || '')
                   return h('td', { key: 'c' + m, style: { textAlign: 'right' } },
                     h('div', null, [
@@ -2744,7 +2771,7 @@ window.__ModuleLoader__.load({
           : null,
         // 口径说明
         h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '12px' } },
-          '口径：自动读全部登录账号与实时 0 倍率模型，发真实请求并校验 SSE 有内容产出；仅代表此刻，不代表长对话可用。'),
+          '口径：点一次「一键重测」实测全量账号 × 实时免费模型，之后按恢复时间自动推算，不再打接口；要重新确认再点重测。'),
       ])
     }
 
