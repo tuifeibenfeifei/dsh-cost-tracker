@@ -2751,14 +2751,10 @@ window.__ModuleLoader__.load({
                 return m + ' ' + ok + '/' + rows.length
               }).join(' · ') + (stamp ? ' · 测于 ' + stamp : ''))
           : null,
-        // 首次使用 / 空状态
+        // 首次使用 / 空状态（v1.0.9：只保留右上角一个测试按钮）
         !probe && !busy && !err
-          ? h('div', { key: 'empty' }, [
-              h('div', { key: 'e', className: 'dshctp-hint', style: { marginBottom: '12px' } },
-                '还没有探测结果。点「一键重测」自动识别全部账号与实时免费模型。'),
-              h('button', { key: 'go', type: 'button', className: 'dshctp-btn primary', onClick: retest,
-                style: { minHeight: '44px', minWidth: '88px' } }, '立即测一次'),
-            ])
+          ? h('div', { key: 'empty', className: 'dshctp-hint' },
+              '还没有探测结果。点右上角「⟳ 一键重测」自动识别全部账号与当前限时免费模型。')
           : null,
         // 旧缓存提示
         stale && !busy
