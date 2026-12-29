@@ -703,7 +703,7 @@ window.__ModuleLoader__.load({
       // 用户滚轮也滚不动，最底下的设置卡根本看不到。
       // 用 height:100% + min-height:0 + overflow-y:auto 撑满宿主给的面板区，
       // 让滚动发生在面板内部，而不是靠整个页面滚。
-      '.dshctp-root{display:flex;flex-direction:column;gap:14px;padding:18px 20px;',
+      '.dshctp-root{display:flex;flex-direction:column;gap:20px;padding:20px 24px;',
       '  box-sizing:border-box;width:100%;height:100%;min-height:0;',
       '  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;',
       '  scrollbar-gutter:stable;',
@@ -716,7 +716,7 @@ window.__ModuleLoader__.load({
       '.dshctp-root::-webkit-scrollbar-thumb:hover{background:#4f596a;',
       '  background-clip:content-box}',
       // 内容限宽并居中，超宽屏幕上不至于拉成一整行
-      '.dshctp-inner{display:flex;flex-direction:column;gap:14px;width:100%;max-width:860px;',
+      '.dshctp-inner{display:flex;flex-direction:column;gap:24px;width:100%;max-width:860px;',
       '  margin:0 auto;flex:0 0 auto}',
       '.dshctp-root h2{margin:0;font-size:16px;font-weight:700}',
       '.dshctp-root h3{margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.04em;',
@@ -854,11 +854,31 @@ window.__ModuleLoader__.load({
       '  border:1px solid rgba(45,138,95,.3)}',
       // 免费模型可用性表格（v0.9.3）：语义变量 + 非颜色标记（✓/✗）
       '.dshctp-fm{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}',
+      // 重点2：与 hero 并列的明度层，标题比普通卡片 h3 高一档（20 vs 12）
+      '.dshctp-fm-hero{background:var(--dsw-alias-bg-layer-3,#222834);',
+      '  border:1px solid var(--dsw-alias-border-strong,#3a4352)}',
+      '.dshctp-fm-title{margin:0;font-size:20px;font-weight:800;line-height:1.2;letter-spacing:-.02em;',
+      '  color:var(--dsw-alias-text-primary,#e6e9ef)}',
+      '.dshctp-fm-sum{font-size:13px;font-weight:600;margin:0 0 12px;',
+      '  color:var(--dsw-alias-text-primary,#e6e9ef)}',
       '.dshctp-fm th{text-align:left;font-size:12px;font-weight:600;white-space:normal;word-break:break-word;',
       '  color:var(--dsw-alias-text-secondary,#98a2b3);',
       '  padding:0 0 8px;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47)}',
       '.dshctp-fm td{padding:10px 0;border-bottom:1px solid var(--dsw-alias-border-primary,#333a47);word-break:break-word;',
       '  vertical-align:middle}',
+      // 次级异常区：默认收起，不占主表高度
+      '.dshctp-fm-sub{margin-top:12px;padding-top:12px;',
+      '  border-top:1px solid var(--dsw-alias-border-primary,#333a47)}',
+      '.dshctp-fm-sub summary{cursor:pointer;list-style:none;user-select:none;',
+      '  font-size:12px;color:var(--dsw-alias-text-secondary,#98a2b3);min-height:44px;',
+      '  display:flex;align-items:center}',
+      '.dshctp-fm-sub summary::-webkit-details-marker{display:none}',
+      '.dshctp-fm-sub summary::before{content:"▸ ";margin-right:6px}',
+      '.dshctp-fm-sub[open] summary::before{content:"▾ "}',
+      '.dshctp-fm-sub-body{padding:4px 0 0}',
+      '.dshctp-fm-sub-row{display:flex;justify-content:space-between;gap:12px;',
+      '  padding:6px 0;font-size:12px;line-height:1.5}',
+      '.dshctp-fm-sub-row+.dshctp-fm-sub-row{border-top:1px solid var(--dsw-alias-border-primary,#333a47)}',
       '.dshctp-fm tr:last-child td{border-bottom:none}',
       '.dshctp-fm-ok{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;',
       '  color:var(--dsw-alias-state-success-primary,#34d399)}',
@@ -1177,25 +1197,7 @@ window.__ModuleLoader__.load({
           ]),
         ]),
 
-        // ---- 余额：一行紧凑显示 ----
-        h('div', { key: 'bal', className: 'dshctp-card' }, [
-          h('h3', { key: 'h' }, '余额'),
-          h('div', { key: 'i', className: 'dshctp-inline' }, [
-            h('span', { key: 'ds' }, ['DeepSeek ',
-              h('span', { key: 'v', className: 'v' },
-                db && db.available != null ? '¥' + pNum(db.available) : (db && db.error ? '读不到' : '—'))]),
-            h('span', { key: 's1', className: 'sep' }, '·'),
-            h('span', { key: 'al' }, ['阿里云 ',
-              h('span', { key: 'v', className: 'v' },
-                al && al.calibratedBalance != null ? '¥' + pNum(al.calibratedBalance) : '—')]),
-            h('span', { key: 's2', className: 'sep' }, '·'),
-            h('span', { key: 'wb' }, ['WorkBuddy ',
-              h('span', { key: 'v', className: 'v' },
-                wb && wb.credits != null ? pNum(wb.credits) : '—'), ' 积分']),
-          ]),
-        ]),
-
-        // ---- 免费模型可用性（v0.9.3；v0.9.6 前移，首屏可见）----
+        // ---- 重点2：免费模型可用性（与 hero 并列，首屏第二块）----
         h(FreeModelsCard, { key: 'freemodels' }),
 
         // ---- 异常提示（有就显示在主区，不藏折叠区）----
@@ -1221,6 +1223,24 @@ window.__ModuleLoader__.load({
               '⚠ 最近 ' + ledger.settlement.recent + ' 轮里有 ' + ledger.settlement.unsettled
               + ' 轮积分未结清：该轮消耗未确认，累计可能偏低。')
           : null,
+
+        // ---- 余额：一行紧凑显示（普通层级，位于两个重点之后）----
+        h('div', { key: 'bal', className: 'dshctp-card' }, [
+          h('h3', { key: 'h' }, '余额'),
+          h('div', { key: 'i', className: 'dshctp-inline' }, [
+            h('span', { key: 'ds' }, ['DeepSeek ',
+              h('span', { key: 'v', className: 'v' },
+                db && db.available != null ? '¥' + pNum(db.available) : (db && db.error ? '读不到' : '—'))]),
+            h('span', { key: 's1', className: 'sep' }, '·'),
+            h('span', { key: 'al' }, ['阿里云 ',
+              h('span', { key: 'v', className: 'v' },
+                al && al.calibratedBalance != null ? '¥' + pNum(al.calibratedBalance) : '—')]),
+            h('span', { key: 's2', className: 'sep' }, '·'),
+            h('span', { key: 'wb' }, ['WorkBuddy ',
+              h('span', { key: 'v', className: 'v' },
+                wb && wb.credits != null ? pNum(wb.credits) : '—'), ' 积分']),
+          ]),
+        ]),
 
         // ---- 按会话归因（v0.7.3）：回答「这个对话花了多少」----
         h(SessionCostCard, { key: 'bysession' }),
@@ -2665,8 +2685,6 @@ window.__ModuleLoader__.load({
       const models = (probe && Array.isArray(probe.models)) ? probe.models : []
       const isNew = models.length > 0
       const stamp = probe && probe.at ? new Date(probe.at).toLocaleTimeString('zh-CN', { hour12: false }) : ''
-      // 旧缓存（v0.9.3 单模型结构）提示重测，不拿旧口径冒充新结果
-      const stale = !!(probe && !isNew && probe.modelId)
 
       /** 从结构化 resetAt 或报错原文提取恢复时刻（ms） */
       const resetAtOf = (cell) => {
@@ -2731,9 +2749,21 @@ window.__ModuleLoader__.load({
         return msg.length > 26 ? msg.slice(0, 26) + '…' : msg
       }
 
-      return h('div', { className: 'dshctp-card' }, [
+      // 主表只列「可用 / 被限流」账号；凭证失效、网关拒绝、不允许等收进次级折叠
+      const isMainOutcome = (o) => o === 'ok' || o === 'recovered' || o === 'rate-limited'
+      const rowOutcome = (r, now) => {
+        for (const m of models) {
+          const c = effectiveOf(r && r.cells && r.cells[m], now)
+          if (isMainOutcome(c.outcome)) return c.outcome
+        }
+        return ''
+      }
+      const mainRows = isNew ? rows.filter((r) => rowOutcome(r, nowTick) !== '') : []
+      const subRows = isNew ? rows.filter((r) => rowOutcome(r, nowTick) === '') : []
+
+      return h('div', { className: 'dshctp-card dshctp-fm-hero' }, [
         h('div', { key: 'hd', style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' } }, [
-          h('h3', { key: 't', style: { margin: 0, fontSize: '16px', fontWeight: 700 } }, '免费模型可用性'),
+          h('h3', { key: 't', className: 'dshctp-fm-title' }, '免费模型可用性'),
           h('button', {
             key: 're', type: 'button', className: 'dshctp-btn primary',
             disabled: busy, onClick: retest,
@@ -2742,7 +2772,7 @@ window.__ModuleLoader__.load({
         ]),
         // 汇总行：每个免费模型一眼看清可用数
         isNew && rows.length
-          ? h('div', { key: 'sum', style: { fontSize: '13px', marginBottom: '12px' } },
+          ? h('div', { key: 'sum', className: 'dshctp-fm-sum' },
               models.map((m) => {
                 const ok = rows.filter((r) => {
                   const e = effectiveOf(r && r.cells && r.cells[m], nowTick).outcome
@@ -2755,11 +2785,6 @@ window.__ModuleLoader__.load({
         !probe && !busy && !err
           ? h('div', { key: 'empty', className: 'dshctp-hint' },
               '还没有探测结果。点右上角「⟳ 一键重测」自动识别全部账号与当前限时免费模型。')
-          : null,
-        // 旧缓存提示
-        stale && !busy
-          ? h('div', { key: 'stale', className: 'dshctp-hint', style: { marginBottom: '12px' } },
-              '上次结果是旧口径（只看 HTTP 200），点「一键重测」换成真实内容校验。')
           : null,
         // 加载中
         busy
@@ -2775,14 +2800,14 @@ window.__ModuleLoader__.load({
           ? h('div', { key: 'none', className: 'dshctp-hint' },
               probe.note || '当前没有可用的登录账号或 0 倍率免费模型。')
           : null,
-        // 表格：一行一账号，N 列免费模型
-        isNew && rows.length
+        // 主表：只列「可用 / 被限流」账号，一行一账号，N 列免费模型
+        isNew && mainRows.length
           ? h('table', { key: 'tb', className: 'dshctp-fm' }, [
               h('thead', { key: 'th' }, h('tr', null, [
                 h('th', { key: 'a' }, '账号'),
                 ...models.map((m) => h('th', { key: 'm' + m, style: { textAlign: 'right' } }, m)),
               ])),
-              h('tbody', { key: 'tb2' }, rows.map((r, i) => h('tr', { key: 'r' + (r && r.accountId || i) }, [
+              h('tbody', { key: 'tb2' }, mainRows.map((r, i) => h('tr', { key: 'r' + (r && r.accountId || i) }, [
                 h('td', { key: 'a' }, h('div', null,
                   h('div', { key: 'n', style: { fontWeight: 600 } }, r && r.accountName || '未命名'))),
                 ...models.map((m) => {
@@ -2799,6 +2824,21 @@ window.__ModuleLoader__.load({
                     ]))
                 }),
               ]))),
+            ])
+          : null,
+        // 次级：异常账号收在折叠区，不占主表高度
+        subRows.length
+          ? h('details', { key: 'sub', className: 'dshctp-fm-sub' }, [
+              h('summary', { key: 's' }, '另有 ' + subRows.length + ' 个异常账号（凭证失效 / 网关拒绝 / 不允许）'),
+              h('div', { key: 'b', className: 'dshctp-fm-sub-body' },
+                subRows.map((r, i) => {
+                  const cells = models.map((m) => effectiveOf(r && r.cells && r.cells[m], nowTick))
+                  const first = cells.find((c) => !isMainOutcome(c.outcome)) || cells[0]
+                  return h('div', { key: 'r' + (r && r.accountId || i), className: 'dshctp-fm-sub-row' }, [
+                    h('span', { key: 'n' }, (r && r.accountName || '未命名') + ' · ' + outcomeText(first.outcome)),
+                    h('span', { key: 'w', className: 'dshctp-fm-why' }, friendlyWhy(first, nowTick)),
+                  ])
+                })),
             ])
           : null,
         // 口径说明
