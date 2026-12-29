@@ -782,11 +782,16 @@ window.__ModuleLoader__.load({
       '.dshctp-btn.primary{background:#1e6b48;',
       '  border-color:#2d8a5f;color:#eafff4}',
       '.dshctp-btn.primary:hover{background:#237a53;border-color:#37a071}',
+      // 选中态（非主按钮）：用于筛选 chip，避免与两个主按钮抢视觉权重
+      '.dshctp-btn.sel{background:var(--dsw-alias-bg-layer-3,#2a303c);',
+      '  border-color:var(--dsw-alias-state-success-primary,#2d8a5f);',
+      '  color:var(--dsw-alias-state-success-primary,#34d399)}',
       '.dshctp-btn.danger{background:#a72a2a;border-color:#d94a4a;color:#fff}',
       '.dshctp-hint{font-size:11px;color:var(--dsw-alias-text-secondary,#98a2b3);line-height:1.55}',
       // 提示开关（2026-12-07）：一行一项，左勾选框、中间名称、右侧灰说明
       '.dshctp-switches{display:flex;flex-direction:column;gap:2px}',
-      '.dshctp-switch{display:flex;align-items:baseline;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px;line-height:1.4}',
+      '.dshctp-switch{display:flex;align-items:baseline;gap:8px;padding:6px 8px;min-height:44px;',
+      '  border-radius:6px;cursor:pointer;font-size:13px;line-height:1.4}',
       '.dshctp-switch:hover{background:#222835}',
       '.dshctp-switch input[type=checkbox]{flex:0 0 auto;margin:0;cursor:pointer;width:14px;height:14px;align-self:center}',
       '.dshctp-sw-name{flex:0 0 auto;font-weight:500}',
@@ -2841,9 +2846,14 @@ window.__ModuleLoader__.load({
                 })),
             ])
           : null,
-        // 口径说明
-        h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '12px' } },
-          '口径：点一次「一键重测」实测全量账号 × 当前限时免费模型；之后按恢复时间推算（到点自动翻「应已恢复（推算）」），真实对话撞到 429/402 时被动更新对应格，不轮询、不自动发请求。'),
+        // 口径说明（一句一行，段间空一行）
+        h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '12px' } }, [
+          '口径：点一次「一键重测」实测全量账号 × 当前限时免费模型。',
+          h('br', { key: 'b1' }),
+          '之后按恢复时间推算，到点自动翻「应已恢复（推算）」。',
+          h('br', { key: 'b2' }),
+          '真实对话撞到 429/402 时被动更新对应格，不轮询、不自动发请求。',
+        ]),
       ])
     }
 
@@ -2891,12 +2901,13 @@ window.__ModuleLoader__.load({
           [1, 3, 7, 30].map((d) => h('button', {
             key: 'd' + d,
             type: 'button',
-            className: 'dshctp-btn' + (days === d ? ' primary' : ''),
-            style: { marginRight: '6px', padding: '3px 10px', fontSize: '11px' },
+            className: 'dshctp-btn' + (days === d ? ' sel' : ''),
+            style: { marginRight: '6px', padding: '8px 10px', fontSize: '11px', minHeight: '44px' },
             onClick: () => setDays(d),
           }, d + ' 天'))),
         err
-          ? h('div', { key: 'e', className: 'dshctp-hint', style: { color: '#c96' } }, err)
+          ? h('div', { key: 'e', className: 'dshctp-hint',
+            style: { color: 'var(--dsw-alias-state-error-primary,#d92d20)' } }, err)
           : null,
         !data && !err
           ? h('div', { key: 'l', className: 'dshctp-hint' }, '读取中…')
@@ -3192,8 +3203,8 @@ window.__ModuleLoader__.load({
       const chip = (label, active, onClick, key) => h('button', {
         key,
         type: 'button',
-        className: 'dshctp-btn' + (active ? ' primary' : ''),
-        style: { marginRight: '6px', marginBottom: '6px' },
+        className: 'dshctp-btn' + (active ? ' sel' : ''),
+        style: { marginRight: '6px', marginBottom: '6px', minHeight: '44px' },
         onClick,
       }, label)
 
