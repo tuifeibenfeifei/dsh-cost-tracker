@@ -2692,6 +2692,7 @@ window.__ModuleLoader__.load({
           case 'rate-limited': return '✗ 被限流'
           case 'not-allowed': return '✗ 不允许'
           case 'credential-rejected': return '✗ 凭证失效'
+          case 'gateway-rejected': return '✗ 网关拒绝'
           case 'out-of-credit': return '✗ 积分耗尽'
           case 'empty-response': return '✗ 无内容'
           case 'unavailable': return '✗ 连不上'
@@ -2723,6 +2724,7 @@ window.__ModuleLoader__.load({
         }
         if (o === 'not-allowed') return '该账号类型不允许此模型'
         if (o === 'credential-rejected') return '凭证失效，需重新登录'
+        if (o === 'gateway-rejected') return '网关边缘拒绝，非凭证问题'
         if (o === 'out-of-credit') return '积分耗尽'
         if (o === 'empty-response') return 'HTTP 200 但无内容'
         if (o === 'unavailable') return '连不上上游'
