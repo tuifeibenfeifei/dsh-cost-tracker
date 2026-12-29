@@ -3137,7 +3137,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       const items = [
-        { key: 'showSpent', label: '本回合消耗', desc: '每轮结束提示「本轮花了多少积分」。默认关闭——超阈值告警不受此开关影响，始终提示' },
+        { key: 'showSpent', label: '本回合消耗', desc: '每轮结束提示本轮积分；默认关闭' },
         { key: 'showAdvice', label: '省钱建议', desc: '「当前模型不是最省钱的」提醒' },
         { key: 'showFree', label: '免费提示', desc: '本轮不花钱时的提示' },
         { key: 'showPending', label: '等待入账', desc: '扣减尚未入账、稍后复查的提醒' },
@@ -3169,9 +3169,9 @@ window.__ModuleLoader__.load({
             h('span', { key: 'd', className: 'dshctp-sw-desc' }, it.desc),
           ]))),
         h('div', { key: 'note', className: 'dshctp-hint', style: { marginTop: '8px' } }, [
-          '关掉的提示完全不出现（不是隐藏）。设置立即生效，无需重启。',
+          '关掉的提示完全不出现，设置立即生效。',
           h('br', { key: 'br' }),
-          '「本轮」数字取自 WorkBuddy 上游结算（准确）；「今天/本月」取自余额差（能覆盖其它客户端消耗），两者口径不同。',
+          '「本轮」取上游结算；「今天/本月」取余额差，口径不同。',
         ]),
       ])
     }
