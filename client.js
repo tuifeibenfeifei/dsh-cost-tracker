@@ -974,14 +974,6 @@ window.__ModuleLoader__.load({
       return v >= 100 ? String(Math.round(v)) : (Math.round(v * 100) / 100).toString()
     }
 
-    function pTokens(n) {
-      const v = Number(n)
-      if (!isFinite(v) || v <= 0) return '0'
-      if (v >= 1e6) return (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M'
-      if (v >= 1e3) return (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'
-      return String(Math.round(v))
-    }
-
     /** 取一次 JSON；失败返回 null，由调用方兜底 */
     /**
      * 拉插件接口。
@@ -1003,22 +995,6 @@ window.__ModuleLoader__.load({
       return fetch(path, init)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
-    }
-
-    /** 主动建议条：拉一次 /recommend，把「该换模型了」这类话讲出来 */
-    function RecoTip() {
-      const [advice, setAdvice] = useState(null)
-      useEffect(() => {
-        let alive = true
-        pFetch('/cost-tracker/recommend').then((j) => {
-          if (alive && j && j.advice) setAdvice(j.advice)
-        })
-        return () => { alive = false }
-      }, [])
-      if (!advice || !advice.message) return null
-      const cls = advice.level === 'switch' ? 'bad' : (advice.level === 'suggest' ? '' : 'good')
-      const icon = advice.level === 'switch' ? '⚠ ' : (advice.level === 'suggest' ? '💡 ' : '✓ ')
-      return h('div', { className: 'dshctp-tip ' + cls }, icon + advice.message)
     }
 
     function CostTrackerPanel() {
@@ -1400,8 +1376,6 @@ window.__ModuleLoader__.load({
     // v1.0.3：当前打开的会话 id（由 conversation.input.dock 的 slot inject 提供）。
     // 只有「当前会话」的完成提示音才响，后台自动会话（角色/中间人）不响。
     let openConversationId = ''
-    function subscribeNotices(fn) { noticeListeners.add(fn); return () => noticeListeners.delete(fn) }
-    function notifyNotices() { noticeListeners.forEach((fn) => fn()) }
 
     /** 注册两个提示位点 */
     function registerCostNotices(ctx) {
