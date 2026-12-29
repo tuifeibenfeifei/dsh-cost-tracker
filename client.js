@@ -1157,6 +1157,7 @@ window.__ModuleLoader__.load({
                   key: 're',
                   className: 'dshctp-btn',
                   type: 'button',
+                  style: { minHeight: '44px' },
                   onClick: () => pFetch('/cost-tracker/dependency?force=1')
                     .then((j) => { if (j && j.ok) setDep(j.dependency) }),
                 }, '装好了，重新检测'),
@@ -1215,6 +1216,7 @@ window.__ModuleLoader__.load({
               h('div', { key: 'act', style: { marginTop: '8px' } }, [
                 h('button', {
                   key: 're', type: 'button', className: 'dshctp-btn',
+                  style: { minHeight: '44px' },
                   onClick: () => {
                     pFetch('/cost-tracker/dependency?force=1')
                       .then((j) => { if (j && j.ok) setDep(j.dependency) })
@@ -3240,7 +3242,7 @@ window.__ModuleLoader__.load({
               h('button', {
                 key: 'on',
                 type: 'button',
-                className: 'dshctp-btn' + (pref.editing ? ' primary' : ''),
+                className: 'dshctp-btn' + (pref.editing ? ' sel' : ''),
                 onClick: () => writeToastPref({ editing: !pref.editing }),
               }, pref.editing ? '✓ 拖动预览已开' : '拖动预览'),
             ]),
